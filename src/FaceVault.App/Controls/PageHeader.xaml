@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FaceVault.App.Controls.PageHeader"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+    <VerticalStackLayout Spacing="2">
+        <Label x:Name="TitleLabel" Style="{StaticResource HeadingLabel}" />
+        <Label x:Name="SubtitleLabel" Style="{StaticResource MutedLabel}" FontSize="14" />
+    </VerticalStackLayout>
+</ContentView>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FaceVault.App.Controls.SectionCard"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+    <ContentView.Content>
+    <Border Style="{StaticResource CardStyle}" Padding="0">
+        <Grid ColumnDefinitions="6,*">
+            <BoxView x:Name="Strip" Grid.Column="0" />
+            <VerticalStackLayout Grid.Column="1" Padding="14,14,16,14" Spacing="10">
+                <VerticalStackLayout Spacing="2" x:Name="HeaderStack">
+                    <Label x:Name="TitleLabel" Style="{StaticResource TitleLabel}" FontSize="18" />
+                    <Label x:Name="SubtitleLabel" Style="{StaticResource MutedLabel}" FontSize="13" />
+                </VerticalStackLayout>
+                <ContentView x:Name="Host" />
+            </VerticalStackLayout>
+        </Grid>
+    </Border>
+    </ContentView.Content>
+</ContentView>

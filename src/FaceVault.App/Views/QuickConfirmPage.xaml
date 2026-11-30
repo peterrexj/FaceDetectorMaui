@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.QuickConfirmPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:QuickConfirmViewModel"
+    Title="Confirm matches">
+    <Grid RowDefinitions="*,Auto" Padding="16,0,16,12" RowSpacing="8">
+        <ScrollView>
+            <VerticalStackLayout Spacing="14" Padding="0,8,0,8">
+                <Label Text="{Binding Headline}" Style="{StaticResource MutedLabel}" FontSize="14" />
+                <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HeightRequest="24" />
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="14" AutomationId="QuickConfirmGroups">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:QuickConfirmGroupItem">
+                            <Border Style="{StaticResource CardStyle}" Padding="12">
+                                <VerticalStackLayout Spacing="8">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <Border StrokeShape="RoundRectangle 24" StrokeThickness="0" WidthRequest="48" HeightRequest="48" Background="{DynamicResource FaceAppSurface}">
+                                            <Image Source="{Binding Avatar}" Aspect="AspectFill" />
+                                        </Border>
+                                        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                            <Label Text="{Binding Name}" FontFamily="LatoBold" FontSize="17" />
+                                            <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="13" />
+                                        </VerticalStackLayout>
+                                        <Button Grid.Column="2" Text="{Binding SelectText}" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0"
+                                                Command="{Binding SelectAllCommand}" VerticalOptions="Center" />
+                                    </Grid>
+                                    <FlexLayout Wrap="Wrap" JustifyContent="Start" BindableLayout.ItemsSource="{Binding Faces}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LookalikeItem">
+                                                <ctl:FaceMatchTile />
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </FlexLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Button Grid.Row="1" Text="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" AutomationId="QuickConfirmButton" />
+    </Grid>
+</ContentPage>

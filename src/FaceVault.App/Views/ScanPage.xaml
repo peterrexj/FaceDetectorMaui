@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.ScanPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    x:DataType="vm:ScanViewModel"
+    Title="Scan">
+    <ScrollView>
+        <VerticalStackLayout Spacing="12" Padding="16,12">
+            <ctl:PageHeader Title="Scan" Subtitle="{Binding Subtitle}" />
+            <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroScanBrush}" Padding="20,18" AutomationId="ScanHeadline">
+                <VerticalStackLayout Spacing="16">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
+                        <ctl:RingGauge WidthRequest="128" HeightRequest="128" Progress="{Binding Progress}" Text="{Binding BigValue}" />
+                        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="5">
+                            <Label Text="{Binding Headline}" Style="{StaticResource CapsLabel}" FontSize="13" />
+                            <Label Text="{Binding HeroSub}" Style="{StaticResource MutedLabel}" FontSize="13" />
+                            <Label Text="{Binding FacesValue, StringFormat='{0} faces'}" FontFamily="LatoBold" FontSize="18" Margin="0,6,0,0" />
+                            <Label Text="{Binding PeopleValue, StringFormat='{0} people'}" FontFamily="LatoBold" FontSize="18" />
+                            <Label Text="{Binding ToNameValue, StringFormat='{0} to name'}" FontFamily="LatoBold" FontSize="18" TextColor="{DynamicResource FaceAppAccent}" />
+                        </VerticalStackLayout>
+                    </Grid>
+                    <VerticalStackLayout Spacing="12">
+                    <ctl:ResultBanner Text="{Binding ResultText}" ToneKey="{Binding ResultTone}" IsVisible="{Binding ShowResult}" AutomationId="ScanResultBanner" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="{Binding StartText}" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" Grid.ColumnSpan="2" AutomationId="ScanStartButton" />
+                        <Button Text="Pause" Command="{Binding PauseCommand}" Style="{StaticResource SecondaryButton}" AutomationId="ScanPauseButton">
+                            <Button.Triggers>
+                                <MultiTrigger TargetType="Button">
+                                    <MultiTrigger.Conditions>
+                                        <BindingCondition Binding="{Binding IsRunning}" Value="False" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter Property="IsVisible" Value="False" />
+                                </MultiTrigger>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsPaused}" Value="True">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Text="Resume" Command="{Binding ResumeCommand}" IsVisible="{Binding IsPaused}" AutomationId="ScanResumeButton" />
+                        <Button Grid.Column="1" Text="Stop" Command="{Binding StopCommand}" Style="{StaticResource DangerButton}" IsVisible="{Binding IsRunning}" AutomationId="ScanStopButton" />
+                    </Grid>
+                </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <ctl:SectionCard Title="{Binding NextStepsTitle}" Subtitle="{Binding NextStepsDetail}" StripKey="FaceAppWarning" IsVisible="{Binding ShowNextSteps}" AutomationId="ScanNextSteps">
+                <VerticalStackLayout Spacing="8">
+                    <Button Text="{Binding NameButtonText}" Command="{Binding NamePeopleCommand}" AutomationId="ScanNamePeopleButton" />
+                    <Button Text="{Binding QuickConfirmText, StringFormat='{0} · Confirm'}" Command="{Binding QuickConfirmCommand}" IsVisible="{Binding HasQuickConfirm}" AutomationId="ScanQuickConfirmButton" />
+                    <Button Text="{Binding MatchesText, StringFormat='{0} · Review'}" Style="{StaticResource SecondaryButton}" Command="{Binding ReviewMatchesCommand}" IsVisible="{Binding HasMatches}" AutomationId="ScanReviewMatchesButton" />
+                    <Button Text="{Binding UngroupedText}" Style="{StaticResource SecondaryButton}" Command="{Binding ViewUngroupedCommand}" IsVisible="{Binding HasUngrouped}" AutomationId="ScanViewUngroupedButton" />
+                </VerticalStackLayout>
+            </ctl:SectionCard>
+            <Border Style="{StaticResource CardStyle}" Padding="14,10" IsVisible="{Binding HasFolders}" AutomationId="ScanFolderCard">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <VerticalStackLayout VerticalOptions="Center" Spacing="1">
+                        <Label Text="WHAT TO SCAN" Style="{StaticResource CapsLabel}" />
+                        <Label Text="{Binding FolderSummary}" FontFamily="LatoBold" FontSize="16" LineBreakMode="TailTruncation" MaxLines="2" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="1" Text="Choose folders" Style="{StaticResource SecondaryButton}" HeightRequest="38" Padding="14,0" Command="{Binding ChooseFoldersCommand}" AutomationId="ScanChooseFoldersButton" />
+                </Grid>
+            </Border>
+            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding PermissionNote, Converter={StaticResource StringToBool}}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="{Binding PermissionNote}" TextColor="{DynamicResource FaceAppWarning}" FontSize="14" />
+                    <Button Text="Allow access to all photos" Command="{Binding AllowAllPhotosCommand}" IsVisible="{Binding ShowAllowAll}" AutomationId="ScanAllowAllButton" />
+                </VerticalStackLayout>
+            </Border>
+            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding ModelNote, Converter={StaticResource StringToBool}}">
+                <Label Text="{Binding ModelNote}" TextColor="{DynamicResource FaceAppWarning}" FontSize="14" />
+            </Border>
+            <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding HasSummary}" AutomationId="ScanSummaryCard">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="{Binding SummaryTitle}" FontFamily="LatoBold" FontSize="16" />
+                    <Label Text="{Binding SummaryLine}" Style="{StaticResource MutedLabel}" FontSize="14" />
+                    <Label Text="{Binding FailureLine}" TextColor="{DynamicResource FaceAppWarning}" FontSize="13" IsVisible="{Binding HasFailures}" />
+                    <Button Text="Try the failed photos again" Style="{StaticResource SecondaryButton}" Command="{Binding RetryFailedCommand}" IsVisible="{Binding HasFailures}" Margin="0,4,0,0" AutomationId="ScanRetryButton" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Style="{StaticResource MutedLabel}" FontSize="13" Margin="4,8"
+                   Text="Scanning is incremental and resumable — if the app is closed, it continues where it left off. Keep the app open for the fastest scan; large libraries are best scanned while charging. Photos never leave your device." />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

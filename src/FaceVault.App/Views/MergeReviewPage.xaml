@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.MergeReviewPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:MergeReviewViewModel"
+    Title="Same person?">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12">
+
+        <!-- progress: "2 of 5" -->
+        <VerticalStackLayout Spacing="6">
+            <Label Text="{Binding StepText}" Style="{StaticResource TitleLabel}" FontSize="16" />
+            <ProgressBar Progress="{Binding Progress}" ProgressColor="{DynamicResource FaceAppAccent}" />
+        </VerticalStackLayout>
+
+        <!-- reviewing a pair -->
+        <ScrollView Grid.Row="1" IsVisible="{Binding IsReviewing}">
+            <VerticalStackLayout Spacing="14">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <Border Style="{StaticResource CardStyle}" Padding="12" BindingContext="{Binding Left}" x:DataType="vm:MergeCard">
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                            <Border StrokeShape="RoundRectangle 56" StrokeThickness="0" WidthRequest="112" HeightRequest="112" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Avatar}" Aspect="AspectFill" />
+                            </Border>
+                            <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="16" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
+                            <CollectionView ItemsSource="{Binding Samples}" HeightRequest="40" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
+                                <CollectionView.ItemTemplate>
+                                    <DataTemplate x:DataType="ImageSource">
+                                        <Border StrokeShape="RoundRectangle 20" StrokeThickness="0" WidthRequest="40" HeightRequest="40" Margin="0,0,4,0"><Image Source="{Binding .}" Aspect="AspectFill" /></Border>
+                                    </DataTemplate>
+                                </CollectionView.ItemTemplate>
+                            </CollectionView>
+                        </VerticalStackLayout>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="12" BindingContext="{Binding Right}" x:DataType="vm:MergeCard">
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                            <Border StrokeShape="RoundRectangle 56" StrokeThickness="0" WidthRequest="112" HeightRequest="112" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Avatar}" Aspect="AspectFill" />
+                            </Border>
+                            <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="16" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
+                            <CollectionView ItemsSource="{Binding Samples}" HeightRequest="40" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
+                                <CollectionView.ItemTemplate>
+                                    <DataTemplate x:DataType="ImageSource">
+                                        <Border StrokeShape="RoundRectangle 20" StrokeThickness="0" WidthRequest="40" HeightRequest="40" Margin="0,0,4,0"><Image Source="{Binding .}" Aspect="AspectFill" /></Border>
+                                    </DataTemplate>
+                                </CollectionView.ItemTemplate>
+                            </CollectionView>
+                        </VerticalStackLayout>
+                    </Border>
+                </Grid>
+
+                <Border StrokeShape="RoundRectangle 16" StrokeThickness="0" Padding="14,6" HorizontalOptions="Center" Background="{Binding ScoreColor}">
+                    <Label Text="{Binding ScoreText}" FontSize="13" FontAttributes="Bold" TextColor="{DynamicResource FaceAppAccentFg}" />
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}" IsVisible="{Binding AskName}">
+                    <Entry Text="{Binding NameText}" Placeholder="Name this person (optional)" IsTextPredictionEnabled="False" IsSpellCheckEnabled="False" AutomationId="MergeNameEntry" />
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- finished -->
+        <VerticalStackLayout Grid.Row="1" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center" IsVisible="{Binding IsDone}">
+            <Label Text="✓" FontSize="56" HorizontalOptions="Center" TextColor="{DynamicResource FaceAppSuccess}" />
+            <Label Text="{Binding SummaryTitle}" Style="{StaticResource TitleLabel}" FontSize="22" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding SummaryText}" Style="{StaticResource MutedLabel}" FontSize="15" HorizontalTextAlignment="Center" />
+        </VerticalStackLayout>
+
+        <!-- actions -->
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding IsReviewing}">
+                <Button Text="{Binding MergeButtonText}" Command="{Binding MergeCommand}" AutomationId="MergeConfirmButton" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBool}}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <Button Text="Different people" Style="{StaticResource DangerButton}" Command="{Binding DifferentCommand}" AutomationId="MergeDifferentButton" />
+                    <Button Grid.Column="1" Text="Skip for now" Style="{StaticResource SecondaryButton}" Command="{Binding SkipCommand}" AutomationId="MergeSkipButton" />
+                </Grid>
+            </VerticalStackLayout>
+            <Button Text="Done" Command="{Binding DoneCommand}" IsVisible="{Binding IsDone}" AutomationId="MergeDoneButton" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

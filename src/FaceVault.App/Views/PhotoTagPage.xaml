@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PhotoTagPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:controls="clr-namespace:FaceVault.App.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:PhotoTagViewModel"
+    Title="Tag faces">
+
+    <!-- Nothing floats over anything else: header / photo (fills the rest) / face strip / naming panel. -->
+    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10" Padding="16,8,16,12">
+
+        <!-- Progress + status -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                <Switch IsToggled="{Binding TagMode}" VerticalOptions="Center" AutomationId="PhotoTagModeSwitch" />
+                <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="16" VerticalOptions="Center" IsVisible="{Binding TagMode}" />
+                <Label Text="Tag faces" Style="{StaticResource MutedLabel}" FontSize="15" VerticalOptions="Center" IsVisible="{Binding TagMode, Converter={StaticResource InvertedBool}}" />
+            </HorizontalStackLayout>
+            <Button Grid.Column="1" IsVisible="{Binding TagMode}" Text="Look closer" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0"
+                    AutomationId="PhotoLookCloserButton" Command="{Binding LookCloserCommand}" />
+            <Button Grid.Column="2" Text="Find them in my library" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0"
+                    AutomationId="PhotoFindMoreButton" Command="{Binding FindMoreCommand}" IsVisible="{Binding CanFindMore}" Grid.ColumnSpan="1" />
+        </Grid>
+
+        <!-- Photo with numbered face badges -->
+        <Grid Grid.Row="1">
+            <Border Style="{StaticResource CardStyle}" Padding="0" StrokeShape="RoundRectangle 16">
+                <Grid>
+                    <Image Source="{Binding PhotoSource}" Aspect="AspectFit" />
+                    <controls:FaceOverlay x:Name="Overlay" IsVisible="{Binding TagMode}" AutomationId="PhotoFaceOverlay" />
+                </Grid>
+            </Border>
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Center" VerticalOptions="Center" />
+            <Border IsVisible="{Binding Status, Converter={StaticResource StringToBool}}" Style="{StaticResource CardStyle}" Padding="12,8"
+                    VerticalOptions="End" HorizontalOptions="Center" Margin="12" Opacity="0.95">
+                <Label Text="{Binding Status}" Style="{StaticResource MutedLabel}" FontSize="13" HorizontalTextAlignment="Center" />
+            </Border>
+        </Grid>
+
+        <!-- Face strip: one tile per face; tap to select, mirrors the badges on the photo -->
+        <VerticalStackLayout Grid.Row="2" Spacing="6" IsVisible="{Binding ShowTagging}">
+            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding ModelMissing}" Padding="10">
+                <Label Style="{StaticResource MutedLabel}" FontSize="12" TextColor="{DynamicResource FaceAppWarning}"
+                       Text="Faces were found but couldn't be matched (recognition model unavailable, or faces too small/blurry). You can still name them." />
+            </Border>
+            <HorizontalStackLayout Spacing="8">
+                <Switch IsToggled="{Binding HideTagged}" VerticalOptions="Center" AutomationId="PhotoHideTaggedSwitch" />
+                <Label Text="Hide faces already named" Style="{StaticResource MutedLabel}" FontSize="14" VerticalOptions="Center" />
+            </HorizontalStackLayout>
+            <CollectionView x:Name="FaceStrip" ItemsSource="{Binding StripFaces}" SelectionMode="None" HeightRequest="108" AutomationId="PhotoFaceStrip">
+                <CollectionView.ItemsLayout><LinearItemsLayout Orientation="Horizontal" ItemSpacing="12" /></CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FaceItem">
+                        <Grid WidthRequest="72" RowDefinitions="72,Auto" RowSpacing="4">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotoTagViewModel}}, Path=SelectCommand}" CommandParameter="{Binding .}" />
+                            </Grid.GestureRecognizers>
+                            <Border WidthRequest="72" HeightRequest="72" StrokeShape="RoundRectangle 36" StrokeThickness="2.5"
+                                    Stroke="{DynamicResource FaceAppWarning}" Background="{DynamicResource FaceAppSurface}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding Confirmed}" Value="True">
+                                        <Setter Property="Stroke" Value="{DynamicResource FaceAppSuccess}" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="Stroke" Value="{DynamicResource FaceAppAccent}" />
+                                        <Setter Property="StrokeThickness" Value="4" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                            </Border>
+                            <!-- number / tick badge -->
+                            <Border WidthRequest="24" HeightRequest="24" StrokeShape="RoundRectangle 12" StrokeThickness="0"
+                                    HorizontalOptions="End" VerticalOptions="Start" Margin="0,-2,-2,0" Background="{DynamicResource FaceAppWarning}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding Confirmed}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource FaceAppSuccess}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Label Text="{Binding Badge}" FontSize="12" FontAttributes="Bold" TextColor="{DynamicResource FaceAppAccentFg}"
+                                       HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <!-- ✕ clears this face's name/tag (the face stays). Only shown when the face has a name. -->
+                            <Border WidthRequest="26" HeightRequest="26" StrokeShape="RoundRectangle 13" StrokeThickness="0"
+                                    HorizontalOptions="Start" VerticalOptions="Start" Margin="-4,-4,0,0" Background="{DynamicResource FaceAppDanger}"
+                                    IsVisible="{Binding IsTagged}" AutomationId="PhotoClearTagButton">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotoTagViewModel}}, Path=ClearFaceTagCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="✕" FontSize="13" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <Label Grid.Row="1" Text="{Binding Title}" FontSize="12" LineBreakMode="TailTruncation" MaxLines="1"
+                                   HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppFg}" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+            <Border StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{DynamicResource FaceAppAccent}" Background="{DynamicResource FaceAppSurface}" Padding="14,10"
+                    IsVisible="{Binding HasMoreLike}" AutomationId="PhotoMoreLike">
+                <Label Text="{Binding MoreLikeText}" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" FontSize="14" HorizontalTextAlignment="Center" />
+                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding ReviewMoreCommand}" /></Border.GestureRecognizers>
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- Naming panel for the selected face: part of the layout, never covers the photo or strip -->
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding ShowEditor}">
+            <VerticalStackLayout Spacing="10">
+                <!-- Magnified crop of the selected face, so tiny / distant faces are easy to recognise -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border WidthRequest="64" HeightRequest="64" StrokeShape="RoundRectangle 32" StrokeThickness="3" Stroke="{DynamicResource FaceAppAccent}"
+                            Background="{DynamicResource FaceAppSurface}">
+                        <Image Source="{Binding Selected.Thumbnail}" Aspect="AspectFill" />
+                    </Border>
+                    <Label Grid.Column="1" Text="{Binding PromptText}" Style="{StaticResource TitleLabel}" FontSize="15" VerticalOptions="Center" />
+                    <!-- Right next to the question: let the app work out who it is -->
+                    <Button Grid.Column="2" Text="Deep match" Style="{StaticResource SecondaryButton}" FontSize="12" HeightRequest="34" Padding="12,0" VerticalOptions="Center"
+                            Command="{Binding DeepMatchCommand}" AutomationId="PhotoDeepMatchButton" IsVisible="{Binding Selected.Confirmed, Converter={StaticResource InvertedBool}}" />
+                </Grid>
+                <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
+                    <Entry x:Name="NameEntry" Text="{Binding NameText}" Placeholder="Type a name" IsTextPredictionEnabled="False" IsSpellCheckEnabled="False" AutomationId="PhotoNameEntry" ReturnType="Done" ReturnCommand="{Binding SaveTagCommand}" />
+                </Border>
+                <Label Text="ALREADY NAMED - TAP TO PICK" Style="{StaticResource CapsLabel}" IsVisible="{Binding HasKnownNames}" />
+                <CollectionView ItemsSource="{Binding Suggestions}" HeightRequest="92" SelectionMode="None" ItemsLayout="HorizontalList"
+                                IsVisible="{Binding HasKnownNames}" AutomationId="PhotoKnownPeople">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:KnownPerson">
+                            <VerticalStackLayout Spacing="4" WidthRequest="68" Margin="0,0,10,0">
+                                <VerticalStackLayout.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotoTagViewModel}}, Path=PickNameCommand}" CommandParameter="{Binding .}" />
+                                </VerticalStackLayout.GestureRecognizers>
+                                <Border WidthRequest="56" HeightRequest="56" StrokeShape="RoundRectangle 28" Stroke="{DynamicResource FaceAppAccent}" StrokeThickness="2" Background="{DynamicResource FaceAppSurface}" HorizontalOptions="Center">
+                                    <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                                </Border>
+                                <Label Text="{Binding Name}" FontSize="12" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" MaxLines="1" />
+                            </VerticalStackLayout>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <Button Text="{Binding SaveText}" AutomationId="PhotoSaveNameButton" Command="{Binding SaveTagCommand}" />
+                    <Button Grid.Column="1" Text="Skip" Style="{StaticResource SecondaryButton}" AutomationId="PhotoSkipButton" Command="{Binding SkipCommand}"
+                            IsVisible="{Binding AllDone, Converter={StaticResource InvertedBool}}" />
+                    <Button Grid.Column="2" Text="Clear" Style="{StaticResource DangerButton}" Command="{Binding RemoveTagCommand}" IsVisible="{Binding Selected.IsTagged}" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+
+        <!-- Everything resolved: no editor, just a calm confirmation. Tap any face above to change it. -->
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,16" IsVisible="{Binding ShowDone}" AutomationId="PhotoAllDoneCard">
+            <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
+                <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="17" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppSuccess}" />
+                <Label Text="Tap a face to change its name." Style="{StaticResource MutedLabel}" FontSize="13" HorizontalTextAlignment="Center" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

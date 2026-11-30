@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.NamingPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:NamingViewModel"
+    Title="Name people">
+
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12">
+        <VerticalStackLayout Spacing="6">
+            <Label Text="{Binding StepText}" Style="{StaticResource TitleLabel}" FontSize="16" AutomationId="NamingStep" />
+            <ProgressBar Progress="{Binding Progress}" ProgressColor="{DynamicResource FaceAppAccent}" />
+        </VerticalStackLayout>
+
+        <ScrollView Grid.Row="1" IsVisible="{Binding IsReviewing}">
+            <VerticalStackLayout Spacing="14" HorizontalOptions="Fill">
+                <Border StrokeShape="RoundRectangle 90" StrokeThickness="0" WidthRequest="180" HeightRequest="180" HorizontalOptions="Center" Background="{DynamicResource FaceAppSurface}">
+                    <Image Source="{Binding Avatar}" Aspect="AspectFill" />
+                </Border>
+                <CollectionView ItemsSource="{Binding Samples}" HeightRequest="48" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="ImageSource">
+                            <Border StrokeShape="RoundRectangle 24" StrokeThickness="0" WidthRequest="48" HeightRequest="48" Margin="0,0,6,0"><Image Source="{Binding .}" Aspect="AspectFill" /></Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+                <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="22" HorizontalTextAlignment="Center" />
+                <Label Text="{Binding Detail}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
+
+                <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
+                    <Entry x:Name="NameEntry" Text="{Binding NameText}" Placeholder="Type a name" IsTextPredictionEnabled="False" IsSpellCheckEnabled="False"
+                           ReturnType="Done" ReturnCommand="{Binding SaveCommand}" AutomationId="NamingEntry" />
+                </Border>
+                <FlexLayout BindableLayout.ItemsSource="{Binding Suggestions}" Wrap="Wrap" IsVisible="{Binding HasSuggestions}" JustifyContent="Start">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Border StrokeShape="RoundRectangle 16" Stroke="{DynamicResource FaceAppAccent}" StrokeThickness="1" Padding="12,6" Margin="0,0,8,8" BackgroundColor="Transparent">
+                                <Label Text="{Binding .}" TextColor="{DynamicResource FaceAppAccent}" FontSize="14" />
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:NamingViewModel}}, Path=PickCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <VerticalStackLayout Grid.Row="1" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center" IsVisible="{Binding IsDone}">
+            <Label Text="✓" FontSize="56" HorizontalOptions="Center" TextColor="{DynamicResource FaceAppSuccess}" />
+            <Label Text="{Binding SummaryTitle}" Style="{StaticResource TitleLabel}" FontSize="22" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding SummaryText}" Style="{StaticResource MutedLabel}" FontSize="15" HorizontalTextAlignment="Center" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding IsReviewing}">
+                <Border StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{DynamicResource FaceAppAccent}" Background="{DynamicResource FaceAppSurface}" Padding="14,10"
+                        IsVisible="{Binding HasMoreLike}" AutomationId="NamingMoreLike">
+                    <Label Text="{Binding MoreLikeText}" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" FontSize="14" HorizontalTextAlignment="Center" />
+                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding ReviewMoreCommand}" /></Border.GestureRecognizers>
+                </Border>
+                <Button Text="Save &amp; next" Command="{Binding SaveCommand}" AutomationId="NamingSaveButton" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <Button Text="Skip" Style="{StaticResource SecondaryButton}" Command="{Binding SkipCommand}" AutomationId="NamingSkipButton" />
+                    <Button Grid.Column="1" Text="See photo" Style="{StaticResource SecondaryButton}" Command="{Binding OpenPhotoCommand}" AutomationId="NamingPhotoButton" />
+                </Grid>
+            </VerticalStackLayout>
+            <Button Text="Done" Command="{Binding DoneCommand}" IsVisible="{Binding IsDone}" AutomationId="NamingDoneButton" />
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

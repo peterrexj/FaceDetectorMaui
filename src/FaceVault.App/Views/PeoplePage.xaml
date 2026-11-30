@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PeoplePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
+    ios:Page.UseSafeArea="True"
+    x:DataType="vm:PeopleViewModel"
+    Title="People">
+    <Grid RowDefinitions="*,Auto" Padding="16,12,16,0">
+        <CollectionView ItemsSource="{Binding People}" SelectionMode="None">
+            <CollectionView.Header>
+                <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <ctl:PageHeader Title="People" Subtitle="{Binding Subtitle}" />
+                        <Button Grid.Column="1" Text="{Binding MergeMode, Converter={StaticResource MergeText}}" Style="{StaticResource SecondaryButton}"
+                                VerticalOptions="Start" MinimumHeightRequest="38" Padding="14,6" Command="{Binding ToggleMergeCommand}" AutomationId="PeopleMergeToggle"
+                                IsVisible="{Binding IsEmpty, Converter={StaticResource InvertedBool}}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPeopleBrush}" Padding="20,18">
+                        <VerticalStackLayout Spacing="14">
+                            <ctl:AvatarStack Items="{Binding AvatarSources}" Total="{Binding PeopleTotalInt}" HorizontalOptions="Start" />
+                            <VerticalStackLayout Spacing="0">
+                                <Label Text="{Binding PeopleCount}" FontFamily="LatoBold" FontSize="42" />
+                                <Label Text="people in your library" Style="{StaticResource MutedLabel}" FontSize="14" />
+                            </VerticalStackLayout>
+                            <FlexLayout Wrap="Wrap" JustifyContent="Start">
+                                <ctl:Chip Text="{Binding NamedCount, StringFormat='{0} named'}" Margin="0,0,8,8" />
+                                <ctl:Chip Text="{Binding UnnamedCount, StringFormat='{0} to name'}" IsAccent="True" Margin="0,0,8,8" />
+                                <ctl:Chip Text="{Binding UngroupedCount, StringFormat='{0} faces not grouped'}" Margin="0,0,8,8" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <ctl:SectionCard Title="Next steps" Subtitle="Quick ways to tidy your people" StripKey="FaceAppWarning" IsVisible="{Binding ShowNextSteps}" AutomationId="PeopleNextSteps">
+                        <VerticalStackLayout Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding HasToName}" AutomationId="PeopleToNameCard">
+                                <VerticalStackLayout VerticalOptions="Center" Spacing="2">
+                                    <Label Text="{Binding ToNameTitle}" FontFamily="LatoBold" FontSize="15" />
+                                    <Label Text="Name them one by one, or browse the ungrouped faces." Style="{StaticResource MutedLabel}" />
+                                </VerticalStackLayout>
+                                <Button Grid.Column="1" Text="Name" HeightRequest="36" Padding="16,0" Command="{Binding StartNamingCommand}" AutomationId="PeopleNameButton" />
+                                <Button Grid.Column="2" Text="View" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding ViewUngroupedCommand}" IsVisible="{Binding HasUngrouped}" AutomationId="PeopleViewUngroupedButton" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasQuickConfirm}" AutomationId="PeopleQuickConfirmCard">
+                                <VerticalStackLayout VerticalOptions="Center" Spacing="2">
+                                    <Label Text="{Binding QuickConfirmTitle}" FontFamily="LatoBold" FontSize="15" />
+                                    <Label Text="Faces the app matched to people you named." Style="{StaticResource MutedLabel}" />
+                                </VerticalStackLayout>
+                                <Button Grid.Column="1" Text="Confirm" HeightRequest="36" Padding="16,0" Command="{Binding QuickConfirmCommand}" AutomationId="PeopleQuickConfirmButton" />
+                            </Grid>
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding ShowBanner}" AutomationId="PeopleMergeBanner">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                        <Label Text="{Binding BannerTitle}" FontFamily="LatoBold" FontSize="15" />
+                                        <Label Text="{Binding BannerDetail}" Style="{StaticResource MutedLabel}" />
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="1" Text="Review" HeightRequest="36" Padding="16,0" AutomationId="PeopleReviewMergesButton"
+                                            Command="{Binding ReviewMergesCommand}" IsVisible="{Binding HasSuggestions}" />
+                                </Grid>
+                                <ProgressBar Progress="{Binding CheckProgress}" IsVisible="{Binding IsChecking}" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
+                </VerticalStackLayout>
+            </CollectionView.Header>
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="12" VerticalItemSpacing="12" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.EmptyView>
+                <VerticalStackLayout Spacing="8" Margin="0,40" HorizontalOptions="Center">
+                    <Label Style="{StaticResource TitleLabel}" HorizontalTextAlignment="Center" Text="No people yet" />
+                    <Label Style="{StaticResource MutedLabel}" FontSize="14" HorizontalTextAlignment="Center"
+                           Text="Tag faces in a photo, or run a scan to group the people in your library." />
+                </VerticalStackLayout>
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:PersonItem">
+                    <Border Style="{StaticResource CardStyle}" Padding="12">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsChecked}" Value="True">
+                                <Setter Property="Stroke" Value="{DynamicResource FaceAppAccent}" />
+                                <Setter Property="StrokeThickness" Value="2.5" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PeopleViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                            <Border StrokeShape="RoundRectangle 48" StrokeThickness="0" WidthRequest="96" HeightRequest="96" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                            </Border>
+                            <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="16" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" IsVisible="{Binding MergeMode}" Margin="0,0,0,8" Padding="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Label Text="{Binding MergeHint}" VerticalOptions="Center" Style="{StaticResource MutedLabel}" FontSize="14" />
+                <Button Grid.Column="1" Text="Merge" Command="{Binding ConfirmMergeCommand}" AutomationId="PeopleMergeConfirm" />
+            </Grid>
+        </Border>
+    </Grid>
+</ContentPage>

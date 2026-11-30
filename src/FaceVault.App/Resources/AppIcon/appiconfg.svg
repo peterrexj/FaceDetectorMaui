@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="456" height="456" viewBox="0 0 456 456" xmlns="http://www.w3.org/2000/svg">
+  <!-- face-scan glyph: corner brackets + face -->
+  <g fill="none" stroke="#5EEAD4" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M120 190 V130 a30 30 0 0 1 30-30 H210"/>
+    <path d="M336 190 V130 a30 30 0 0 0-30-30 H246"/>
+    <path d="M120 266 V326 a30 30 0 0 0 30 30 H210"/>
+    <path d="M336 266 V326 a30 30 0 0 1-30 30 H246"/>
+  </g>
+  <circle cx="228" cy="214" r="46" fill="#E0F7F7"/>
+  <path d="M148 330 a80 70 0 0 1 160 0 Z" fill="#E0F7F7"/>
+</svg>

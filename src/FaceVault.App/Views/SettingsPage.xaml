@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    x:DataType="vm:SettingsViewModel"
+    Title="Settings">
+    <ScrollView>
+        <VerticalStackLayout Spacing="12" Padding="16,12">
+            <ctl:PageHeader Title="Settings" Subtitle="Everything runs on this phone" />
+
+            <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPrivacyBrush}" Padding="20,18">
+                <VerticalStackLayout Spacing="14">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Border StrokeShape="RoundRectangle 32" StrokeThickness="0" WidthRequest="64" HeightRequest="64" VerticalOptions="Start" BackgroundColor="{DynamicResource FaceAppAccent}">
+                            <Label Text="🔒" FontSize="28" HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                            <Label Text="Private by design" FontFamily="LatoBold" FontSize="22" />
+                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Runs fully on this phone" FontSize="14" /></HorizontalStackLayout>
+                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="No account, no cloud" FontSize="14" /></HorizontalStackLayout>
+                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Excluded from backups" FontSize="14" /></HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Grid>
+                    <FlexLayout Wrap="Wrap">
+                        <ctl:Chip Text="{Binding FaceTotal, StringFormat='{0} faces'}" Margin="0,0,8,0" />
+                        <ctl:Chip Text="{Binding PhotoTotal, StringFormat='{0} photos'}" Margin="0,0,8,0" />
+                        <ctl:Chip Text="{Binding PeopleTotal, StringFormat='{0} people'}" />
+                    </FlexLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <ctl:SectionCard Title="Appearance" Subtitle="Choose how FaceVault looks">
+                <ctl:Segmented Items="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" AutomationId="SettingsThemePicker" />
+            </ctl:SectionCard>
+
+            <ctl:SectionCard Title="Scanning" Subtitle="Saver is gentler on heat and battery; Fast uses more of the phone." StripKey="FaceAppWarning">
+                <ctl:Segmented Items="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" AutomationId="SettingsModePicker" />
+            </ctl:SectionCard>
+
+            <ctl:SectionCard Title="Matching" Subtitle="Higher = fewer wrong matches but more people split into several groups. Merge duplicates from the People tab.">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="AUTO-MATCH STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="{Binding StrongThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
+                    </Grid>
+                    <Slider Minimum="0.35" Maximum="0.8" Value="{Binding StrongThreshold}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="GROUPING STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="{Binding ClusterThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
+                    </Grid>
+                    <Slider Minimum="0.3" Maximum="0.75" Value="{Binding ClusterThreshold}" />
+                </VerticalStackLayout>
+            </ctl:SectionCard>
+
+            <ctl:SectionCard Title="Face recognition data" Subtitle="{Binding ModelStatus}" StripKey="FaceAppDanger">
+                <VerticalStackLayout Spacing="10">
+                    <Button Text="Rebuild face index" Style="{StaticResource SecondaryButton}" Command="{Binding RebuildCommand}" />
+                    <Button Text="Delete face recognition data" Style="{StaticResource DangerButton}" Command="{Binding DeleteAllCommand}" AutomationId="SettingsDeleteButton" />
+                </VerticalStackLayout>
+            </ctl:SectionCard>
+
+            <Label Text="{Binding Version, StringFormat='FaceVault {0}'}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,12" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

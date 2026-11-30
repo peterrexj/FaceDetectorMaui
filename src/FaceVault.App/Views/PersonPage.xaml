@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PersonPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:PersonViewModel"
+    Title="{Binding Title}">
+    <!-- One virtualized grid for everything: the header (hero + review) scrolls with it, so thousands of photos stay cheap. -->
+    <CollectionView ItemsSource="{Binding Photos}" SelectionMode="None" Margin="16,0" AutomationId="PersonPhotoGrid">
+        <CollectionView.ItemsLayout>
+            <GridItemsLayout Orientation="Vertical" Span="3" HorizontalItemSpacing="6" VerticalItemSpacing="6" />
+        </CollectionView.ItemsLayout>
+        <CollectionView.Header>
+            <VerticalStackLayout Spacing="12" Padding="0,12,0,8">
+                <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPersonBrush}" Padding="16,14">
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                            <Border StrokeShape="RoundRectangle 36" StrokeThickness="2.5" Stroke="{DynamicResource FaceAppAccent}" WidthRequest="72" HeightRequest="72" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Avatar}" Aspect="AspectFill" />
+                                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding ToggleFacesCommand}" /></Border.GestureRecognizers>
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="6">
+                                <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="22" LineBreakMode="TailTruncation" MaxLines="1" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <ctl:Chip Text="{Binding PhotoValue, StringFormat='{0} photos'}" />
+                                    <ctl:Chip Text="{Binding FaceValue, StringFormat='{0} faces'}" IsAccent="True">
+                                        <ctl:Chip.GestureRecognizers><TapGestureRecognizer Command="{Binding ToggleFacesCommand}" /></ctl:Chip.GestureRecognizers>
+                                    </ctl:Chip>
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
+                                <Entry Text="{Binding NameText}" Placeholder="Add a name" AutomationId="PersonNameEntry" ReturnType="Done" ReturnCommand="{Binding SaveNameCommand}" />
+                            </Border>
+                            <Button Grid.Column="1" Text="Save" Padding="18,0" HeightRequest="44" Command="{Binding SaveNameCommand}" AutomationId="PersonSaveNameButton" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowFaces}" AutomationId="PersonAllFaces">
+                    <Label Text="{Binding FacesTitle}" Style="{StaticResource CapsLabel}" />
+                    <CollectionView ItemsSource="{Binding AllFaces}" HeightRequest="86" SelectionMode="None" ItemsLayout="HorizontalList">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PersonFaceItem">
+                                <Grid WidthRequest="72" HeightRequest="72" Margin="0,0,8,0">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=OpenFaceCommand}" CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+                                    <Border StrokeShape="RoundRectangle 36" StrokeThickness="2.5" Stroke="{DynamicResource FaceAppWarning}" Background="{DynamicResource FaceAppSurface}">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding Confirmed}" Value="True">
+                                                <Setter Property="Stroke" Value="{DynamicResource FaceAppSuccess}" />
+                                            </DataTrigger>
+                                        </Border.Triggers>
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                                    </Border>
+                                    <Border WidthRequest="26" HeightRequest="26" StrokeShape="RoundRectangle 13" StrokeThickness="0" Background="{DynamicResource FaceAppAccent}"
+                                            HorizontalOptions="End" VerticalOptions="End" AutomationId="PersonSetPrimaryButton">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=SetPrimaryCommand}" CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Label Text="{Binding Star}" FontSize="15" TextColor="{DynamicResource FaceAppAccentFg}" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                    <Border WidthRequest="22" HeightRequest="22" StrokeShape="RoundRectangle 11" StrokeThickness="0" Background="{DynamicResource FaceAppSuccess}"
+                                            HorizontalOptions="End" VerticalOptions="Start" IsVisible="{Binding Confirmed}" InputTransparent="True">
+                                        <Label Text="✓" FontSize="12" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                    <Label Text="★ marks their main picture - tap the ☆ on any face to make it the main one. Green ✓ = you confirmed it; orange = matched by the app. Tap a face to see its photo." Style="{StaticResource MutedLabel}" FontSize="12" />
+                </VerticalStackLayout>
+
+                <ctl:SectionCard Title="Is this them?" Subtitle="These faces look least like the rest of the group. Confirm the right ones and remove the wrong ones." StripKey="FaceAppWarning" IsVisible="{Binding HasReview}">
+                    <CollectionView ItemsSource="{Binding Review}" HeightRequest="136" SelectionMode="None" ItemsLayout="HorizontalList">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ReviewFaceItem">
+                                <VerticalStackLayout Margin="0,0,10,0" Spacing="6" WidthRequest="84">
+                                    <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" WidthRequest="84" HeightRequest="84" Background="{DynamicResource FaceAppSurface}">
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                                    </Border>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                        <Button Text="✓" Padding="0" MinimumHeightRequest="36" FontSize="16" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=ConfirmFaceCommand}" CommandParameter="{Binding .}" />
+                                        <Button Grid.Column="1" Text="✕" Padding="0" MinimumHeightRequest="36" FontSize="16" Style="{StaticResource DangerButton}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=NotThisPersonCommand}" CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                </ctl:SectionCard>
+
+                <Label Text="PHOTOS" Style="{StaticResource CapsLabel}" />
+            </VerticalStackLayout>
+        </CollectionView.Header>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:PhotoItem">
+                <Border StrokeShape="RoundRectangle 10" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" HeightRequest="112">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
+                    </Border.GestureRecognizers>
+                    <Grid>
+                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                        <!-- this person's face in the photo -->
+                        <Border WidthRequest="34" HeightRequest="34" StrokeShape="RoundRectangle 17" StrokeThickness="2" Stroke="{DynamicResource FaceAppAccent}"
+                                Background="{DynamicResource FaceAppSurface}" HorizontalOptions="Start" VerticalOptions="End" Margin="6" InputTransparent="True"
+                                IsVisible="{Binding PersonFace, Converter={StaticResource ObjectToBool}}">
+                            <Image Source="{Binding PersonFace}" Aspect="AspectFill" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+        <CollectionView.Footer>
+            <Button Text="Remove this person" Style="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" Margin="0,16,0,16" />
+        </CollectionView.Footer>
+    </CollectionView>
+</ContentPage>

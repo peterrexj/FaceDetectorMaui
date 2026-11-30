@@ -1,0 +1,113 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<!-- Windows host: Android + native Windows desktop (iOS needs a Mac build host). macOS/Linux host: Android + iOS. -->
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">net10.0-android36.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('windows'))">net10.0-android36.0;net10.0-ios26.5</TargetFrameworks>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>FaceVault.App</RootNamespace>
+		<UseMaui>true</UseMaui>
+		<SingleProject>true</SingleProject>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<MauiVersion>10.0.90</MauiVersion>
+
+		<ApplicationTitle>FaceVault</ApplicationTitle>
+		<ApplicationId>com.pj.facevault</ApplicationId>
+		<ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+		<ApplicationVersion>1</ApplicationVersion>
+		<DefaultLanguage>en-au</DefaultLanguage>
+
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+
+		<AndroidPackageFormat Condition="'$(Configuration)' == 'Debug'">apk</AndroidPackageFormat>
+		<AndroidPackageFormat Condition="'$(Configuration)' == 'Release'">aab</AndroidPackageFormat>
+	</PropertyGroup>
+
+	<!-- Android Release signing (Play Store AAB). Secrets come from environment variables, never from the repo:
+	     FACEVAULT_KEYSTORE (path), FACEVAULT_KEY_ALIAS, FACEVAULT_KEYSTORE_PASS, FACEVAULT_KEY_PASS (defaults to the store pass). -->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' and $(TargetFramework.StartsWith('net10.0-android')) and '$(FACEVAULT_KEYSTORE)' != ''">
+		<AndroidKeyStore>true</AndroidKeyStore>
+		<AndroidSigningKeyStore>$(FACEVAULT_KEYSTORE)</AndroidSigningKeyStore>
+		<AndroidSigningKeyAlias>$(FACEVAULT_KEY_ALIAS)</AndroidSigningKeyAlias>
+		<AndroidSigningStorePass>env:FACEVAULT_KEYSTORE_PASS</AndroidSigningStorePass>
+		<AndroidSigningKeyPass>env:FACEVAULT_KEY_PASS</AndroidSigningKeyPass>
+	</PropertyGroup>
+
+	<!-- iOS Debug (simulator) — same settings as the Loan app -->
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(TargetFramework)' == 'net10.0-ios26.5'">
+		<RuntimeIdentifier>iossimulator-arm64</RuntimeIdentifier>
+		<CodesignKey>-</CodesignKey>
+		<CodesignProvision></CodesignProvision>
+		<CodesignEntitlements></CodesignEntitlements>
+		<MtouchLink>None</MtouchLink>
+		<ValidateXcodeVersion>false</ValidateXcodeVersion>
+	</PropertyGroup>
+
+	<!-- iOS Release: signing identity is supplied at publish time (no secrets in the repo) -->
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios26.5' and '$(Configuration)' == 'Release'">
+		<RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+		<MtouchLink>None</MtouchLink>
+		<ValidateXcodeVersion>false</ValidateXcodeVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0A1A20" />
+		<MauiSplashScreen Include="Resources\AppIcon\appiconfg.svg" Color="#0A1A20" BaseSize="160,160" />
+		<MauiImage Include="Resources\Images\*" />
+		<MauiFont Include="Resources\Fonts\*" />
+		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Maui" Version="15.0.1" />
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
+		<PackageReference Include="SkiaSharp.Views.Maui.Controls" Version="4.152.1" />
+	</ItemGroup>
+
+	<!-- ONNX Runtime's iOS wrapper P/Invokes an onnxruntime-extensions symbol we neither ship nor call; this stub satisfies the linker. -->
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+		<NativeReference Include="Platforms\iOS\Native\ortext_stub.xcframework">
+			<Kind>Static</Kind>
+			<ForceLoad>true</ForceLoad>
+		</NativeReference>
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<PackageReference Include="Xamarin.Google.MLKit.FaceDetection" Version="16.1.7.5" />
+	</ItemGroup>
+
+	<!-- Windows desktop: unpackaged (plain .exe, no MSIX signing needed) and self-contained Windows App SDK, so it runs on a clean PC. -->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<WindowsPackageType>None</WindowsPackageType>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<ApplicationManifest>Platforms\Windows\app.manifest</ApplicationManifest>
+	</PropertyGroup>
+
+	<!-- The SCRFD face detector is only needed where there is no native detector (Windows); keep it out of the phone packages. -->
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+		<MauiAsset Remove="Resources\Raw\face_detector.onnx" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\FaceVault.Core\FaceVault.Core.csproj" />
+	</ItemGroup>
+
+
+	<!-- OnnxRuntime NuGet also ships glibc linux-* natives; the Android RID fallback would pick them over the AAR's bionic build. -->
+	<Target Name="DropGlibcOnnxForAndroid" AfterTargets="_ResolveAssemblies" BeforeTargets="_IncludeNativeSystemLibraries;_PrepareAssemblies" Condition="$(TargetFramework.Contains('-android'))">
+		<ItemGroup>
+			<_GlibcNative Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Identity)').Replace('\\','/').Contains('/runtimes/linux-'))" />
+			<RuntimeTargetsCopyLocalItems Remove="@(_GlibcNative)" />
+			<NativeCopyLocalItems Remove="@(_GlibcNative)" />
+			<ReferenceCopyLocalPaths Remove="@(_GlibcNative)" />
+			<ResolvedFileToPublish Remove="@(_GlibcNative)" />
+		</ItemGroup>
+	</Target>
+</Project>

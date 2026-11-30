@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PhotosPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
+    ios:Page.UseSafeArea="True"
+    x:DataType="vm:PhotosViewModel"
+    Title="Photos">
+    <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="16,12,16,0" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+        <CollectionView.Header>
+            <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
+                <ctl:PageHeader Title="Photos" Subtitle="{Binding Subtitle}" />
+
+                <Border StrokeShape="RoundRectangle 22" StrokeThickness="1.5" Stroke="{DynamicResource FaceAppHeroBorderBrush}" Background="{DynamicResource FaceAppHeroBrush}" HeightRequest="200" Padding="0">
+                    <Grid ColumnDefinitions="1.5*,*" RowDefinitions="*,*" ColumnSpacing="3" RowSpacing="3">
+                        <Image Grid.RowSpan="2" Source="{Binding Cover1}" Aspect="AspectFill" />
+                        <Image Grid.Column="1" Source="{Binding Cover2}" Aspect="AspectFill" />
+                        <Image Grid.Column="1" Grid.Row="1" Source="{Binding Cover3}" Aspect="AspectFill" />
+                        <BoxView Grid.ColumnSpan="2" Grid.RowSpan="2">
+                            <BoxView.Background>
+                                <LinearGradientBrush StartPoint="0,0.25" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0" />
+                                    <GradientStop Color="#D9000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </BoxView.Background>
+                        </BoxView>
+                        <VerticalStackLayout Grid.ColumnSpan="2" Grid.RowSpan="2" VerticalOptions="End" Padding="18,0,18,14" Spacing="0">
+                            <Label Text="{Binding FaceCount}" FontFamily="LatoBold" FontSize="46" TextColor="White" />
+                            <Label Text="{Binding HeroLine}" FontSize="14" TextColor="#E6EEF2" />
+                        </VerticalStackLayout>
+                    </Grid>
+                </Border>
+
+                <ctl:SectionCard Title="Tag the people in a photo" Subtitle="Choose any photo — a group shot works great. Everything stays on this device.">
+                    <VerticalStackLayout Spacing="8">
+                        <Button Text="Choose a photo" AutomationId="PhotosChooseButton" Command="{Binding PickPhotoCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBool}}" />
+                        <Label Text="{Binding Message}" IsVisible="{Binding Message, Converter={StaticResource StringToBool}}" TextColor="{DynamicResource FaceAppDanger}" FontSize="13" />
+                    </VerticalStackLayout>
+                </ctl:SectionCard>
+
+                <!-- section label and the filter share one row: no extra vertical space -->
+                <Grid ColumnDefinitions="*,Auto" Margin="4,4,0,0" IsVisible="{Binding ShowFilterRow}">
+                    <Label Style="{StaticResource SectionLabel}" Text="PHOTOS WITH FACES" VerticalOptions="Center" />
+                    <ctl:Chip Grid.Column="1" Text="Needs tagging" IsAccent="{Binding OnlyNeedingTags}" AutomationId="PhotosOnlyNeedingTagsChip">
+                        <ctl:Chip.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ToggleOnlyNeedingTagsCommand}" />
+                        </ctl:Chip.GestureRecognizers>
+                    </ctl:Chip>
+                </Grid>
+            </VerticalStackLayout>
+        </CollectionView.Header>
+        <CollectionView.ItemsLayout>
+            <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
+        </CollectionView.ItemsLayout>
+        <CollectionView.EmptyView>
+            <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" FontSize="14"
+                   Text="{Binding EmptyText}" />
+        </CollectionView.EmptyView>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:PhotoItem">
+                <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" HeightRequest="130">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
+                    </Border.GestureRecognizers>
+                    <Grid>
+                        <Image Source="{Binding Thumbnail}" Aspect="AspectFit" />
+                        <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" Margin="6" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsComplete}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppSuccess}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Label Text="{Binding FaceCountText}" FontSize="11" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccentFg}" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</ContentPage>

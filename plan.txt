@@ -1,0 +1,2700 @@
+Yes. Below is a full implementation plan for a **privacy-first, offline face recognition system in .NET MAUI**. I’d treat it as two separate capabilities: reliable on-device **face detection**, then local **face embeddings + matching/clustering** for recognition. Nothing needs to leave the device.
+
+# Offline Face Recognition App — Full Design Plan
+
+## 1. Product goal
+
+Build a .NET MAUI application for Android and iOS that can:
+
+1. Request permission to access the user's photo library.
+2. Enumerate photos stored on the device.
+3. Process photos locally.
+4. Detect zero or more faces in each image.
+5. Record each face's location within the photo.
+6. Generate a numerical embedding for every detected face.
+7. Store embeddings locally.
+8. Compare faces.
+9. Automatically group likely instances of the same person.
+10. Allow the user to assign a name to a group.
+11. Search photos by person.
+12. Display all photos containing a selected person.
+13. Incrementally process new photos.
+14. Never upload photos or face data to a server.
+
+Conceptually:
+
+```text
+Photo Library
+      │
+      ▼
+Photo Scanner
+      │
+      ▼
+Face Detector
+      │
+      ├── No faces ──→ Mark scanned
+      │
+      ▼
+Detected Face(s)
+      │
+      ▼
+Face alignment/crop
+      │
+      ▼
+Embedding Model
+      │
+      ▼
+Vector
+[0.12, -0.43, 0.81 ...]
+      │
+      ▼
+Local Database
+      │
+      ▼
+Similarity Engine
+      │
+      ▼
+Clustering
+      │
+      ▼
+People
+ ┌────┼────┐
+Peter John Sarah
+  │
+  ▼
+Photos
+```
+
+---
+
+# 2. Technology stack
+
+I'd start with:
+
+| Component | Technology |
+|---|---|
+| Application | .NET MAUI |
+| Language | C# |
+| UI | MAUI XAML |
+| Android photo access | Android MediaStore |
+| iOS photo access | PhotoKit |
+| Android face detection | ML Kit on-device face detector |
+| iOS face detection | Apple Vision |
+| Face recognition | Local face-embedding model |
+| Model runtime | ONNX Runtime initially |
+| Metadata | SQLite |
+| Face thumbnails | App cache/storage |
+| Original photos | Leave in system photo library |
+| DI | MAUI built-in DI |
+| MVVM | CommunityToolkit.Mvvm |
+| Networking | None required |
+
+The important architecture decision is:
+
+```text
+Detection != Recognition
+```
+
+Detection answers:
+
+> "Where are the faces?"
+
+Recognition answers:
+
+> "Are these two detected faces likely to represent the same person?"
+
+Keep those systems independent.
+
+---
+
+# 3. Solution architecture
+
+I'd structure the solution approximately like this:
+
+```text
+FaceVault.sln
+
+src/
+│
+├── FaceVault.App/
+│   │
+│   ├── App.xaml
+│   ├── MauiProgram.cs
+│   │
+│   ├── Views/
+│   │   ├── HomePage.xaml
+│   │   ├── PeoplePage.xaml
+│   │   ├── PersonPage.xaml
+│   │   ├── PhotoPage.xaml
+│   │   ├── ScanPage.xaml
+│   │   └── SettingsPage.xaml
+│   │
+│   ├── ViewModels/
+│   │   ├── HomeViewModel.cs
+│   │   ├── PeopleViewModel.cs
+│   │   ├── PersonViewModel.cs
+│   │   ├── ScanViewModel.cs
+│   │   └── SettingsViewModel.cs
+│   │
+│   └── Platforms/
+│       │
+│       ├── Android/
+│       │   ├── AndroidPhotoLibrary.cs
+│       │   └── AndroidFaceDetector.cs
+│       │
+│       └── iOS/
+│           ├── IOSPhotoLibrary.cs
+│           └── IOSFaceDetector.cs
+│
+├── FaceVault.Core/
+│   │
+│   ├── Interfaces/
+│   │   ├── IPhotoLibrary.cs
+│   │   ├── IFaceDetector.cs
+│   │   ├── IFaceEmbedder.cs
+│   │   ├── IFaceMatcher.cs
+│   │   └── IFaceClusterer.cs
+│   │
+│   ├── Models/
+│   │   ├── Photo.cs
+│   │   ├── DetectedFace.cs
+│   │   ├── FaceEmbedding.cs
+│   │   └── Person.cs
+│   │
+│   └── Services/
+│       ├── PhotoScanner.cs
+│       ├── FaceProcessor.cs
+│       ├── FaceMatcher.cs
+│       └── PersonClusterer.cs
+│
+├── FaceVault.AI/
+│   │
+│   ├── FaceEmbeddingService.cs
+│   ├── ImagePreprocessor.cs
+│   ├── VectorMath.cs
+│   └── Models/
+│       └── face_embedding.onnx
+│
+└── FaceVault.Data/
+    │
+    ├── FaceDatabase.cs
+    ├── Repositories/
+    │   ├── PhotoRepository.cs
+    │   ├── FaceRepository.cs
+    │   └── PersonRepository.cs
+    │
+    └── Entities/
+        ├── PhotoEntity.cs
+        ├── FaceEntity.cs
+        ├── PersonEntity.cs
+        └── PersonFaceEntity.cs
+```
+
+This gives you four logical layers:
+
+```text
+┌────────────────────────────┐
+│         MAUI UI            │
+├────────────────────────────┤
+│       Core Services        │
+├──────────────┬─────────────┤
+│ Local AI     │ Local Data  │
+├──────────────┴─────────────┤
+│ Android / iOS APIs         │
+└────────────────────────────┘
+```
+
+---
+
+# 4. Core interfaces
+
+The platform-specific APIs should be hidden behind interfaces.
+
+### Photo library
+
+```csharp
+public interface IPhotoLibrary
+{
+    Task<PhotoPermissionResult> RequestPermissionAsync();
+
+    IAsyncEnumerable<DevicePhoto> GetPhotosAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<Stream> OpenPhotoAsync(
+        string photoId,
+        CancellationToken cancellationToken = default);
+
+    Task<Stream> OpenThumbnailAsync(
+        string photoId,
+        int width,
+        int height,
+        CancellationToken cancellationToken = default);
+}
+```
+
+---
+
+## Face detection
+
+```csharp
+public interface IFaceDetector
+{
+    Task<IReadOnlyList<DetectedFace>> DetectAsync(
+        ImageData image,
+        CancellationToken cancellationToken = default);
+}
+```
+
+Result:
+
+```csharp
+public sealed class DetectedFace
+{
+    public required Rect Bounds { get; init; }
+
+    public float? Roll { get; init; }
+
+    public float? Yaw { get; init; }
+
+    public FaceLandmarks? Landmarks { get; init; }
+}
+```
+
+---
+
+# 5. Face embedding service
+
+This is where actual recognition begins.
+
+```csharp
+public interface IFaceEmbedder
+{
+    int Dimensions { get; }
+
+    Task<float[]> GenerateEmbeddingAsync(
+        ImageData face,
+        CancellationToken cancellationToken = default);
+}
+```
+
+For example:
+
+```text
+Face image
+
+      ↓
+
+Resize/alignment
+
+      ↓
+
+112 × 112 RGB
+
+      ↓
+
+Embedding model
+
+      ↓
+
+512-dimensional vector
+```
+
+Potential output:
+
+```text
+[
+  0.183,
+ -0.271,
+  0.018,
+  ...
+  0.492
+]
+```
+
+The exact input size and embedding dimension depend on the selected model.
+
+Don't hard-code `112 × 112` or `512` into your architecture.
+
+---
+
+# 6. Image preprocessing
+
+Recognition quality depends heavily on preprocessing.
+
+The pipeline should be:
+
+```text
+Original Photo
+      ↓
+Detect Face
+      ↓
+Expand bounding rectangle slightly
+      ↓
+Correct image orientation
+      ↓
+Align using eyes/landmarks
+      ↓
+Crop
+      ↓
+Resize to model input
+      ↓
+Convert RGB
+      ↓
+Normalize pixels
+      ↓
+Embedding model
+```
+
+Create:
+
+```csharp
+public interface IFacePreprocessor
+{
+    ImageTensor Prepare(
+        ImageData source,
+        DetectedFace face);
+}
+```
+
+This keeps model-specific preprocessing separate from detection.
+
+---
+
+# 7. Face alignment
+
+This matters more than it initially appears.
+
+Consider:
+
+```text
+Photo A                 Photo B
+
+    O                        O
+  / | \                    / | \
+face straight           head rotated
+```
+
+Simply cropping the bounding box can substantially reduce recognition accuracy.
+
+If landmarks are available:
+
+```text
+Left Eye ●        ● Right Eye
+
+         ● Nose
+
+     ●         ●
+    mouth corners
+```
+
+calculate an affine transform to normalize the face.
+
+Target:
+
+```text
+      ●      ●
+       eyes
+
+         ●
+        nose
+
+      ●     ●
+```
+
+Every face is therefore presented to the recognition model in approximately the same orientation.
+
+---
+
+# 8. Recognition model
+
+This needs careful selection.
+
+Candidate families include:
+
+- ArcFace-based mobile models
+- MobileFaceNet
+- FaceNet-derived models
+- Other lightweight face embedding models
+
+The model should ideally be:
+
+```text
+✓ Mobile-friendly
+✓ Relatively small
+✓ ONNX-compatible
+✓ ARM64 performant
+✓ Good pose tolerance
+✓ Good age variation tolerance
+✓ Good lighting tolerance
+✓ Permitted for your intended commercial use
+```
+
+The last requirement is particularly important.
+
+A repository being open source does **not necessarily mean its pretrained weights can be freely redistributed commercially**.
+
+Before committing, verify separately:
+
+```text
+Code licence
+Model architecture licence
+Pretrained weights licence
+Training-data restrictions
+Commercial-use terms
+Redistribution terms
+```
+
+---
+
+# 9. ONNX Runtime
+
+The recognition component could look approximately like:
+
+```text
+FaceVault.AI
+
+       ONNX Runtime
+            │
+            ▼
+   face_embedding.onnx
+            │
+            ▼
+     ARM64 execution
+```
+
+The model ships with the application.
+
+No internet request:
+
+```text
+Phone
+ ├── FaceVault
+ ├── model.onnx
+ └── photos
+
+Internet
+    X
+```
+
+---
+
+# 10. Embedding normalization
+
+After inference, normalize embeddings.
+
+For vector `v`:
+
+```text
+normalized(v) = v / ||v||
+```
+
+C#:
+
+```csharp
+public static void Normalize(float[] vector)
+{
+    double sum = 0;
+
+    foreach (var value in vector)
+        sum += value * value;
+
+    var magnitude = Math.Sqrt(sum);
+
+    if (magnitude == 0)
+        return;
+
+    for (int i = 0; i < vector.Length; i++)
+        vector[i] /= (float)magnitude;
+}
+```
+
+This makes similarity calculations easier and more consistent.
+
+---
+
+# 11. Face matching
+
+Start with cosine similarity.
+
+```text
+similarity(A,B) =
+      A · B
+-----------------
+ ||A|| × ||B||
+```
+
+With normalized embeddings it reduces to a dot product.
+
+```csharp
+public static float Similarity(
+    ReadOnlySpan<float> a,
+    ReadOnlySpan<float> b)
+{
+    if (a.Length != b.Length)
+        throw new ArgumentException();
+
+    float result = 0;
+
+    for (int i = 0; i < a.Length; i++)
+        result += a[i] * b[i];
+
+    return result;
+}
+```
+
+---
+
+# 12. Do not invent the matching threshold
+
+Avoid coding:
+
+```csharp
+if (similarity > 0.80)
+    samePerson = true;
+```
+
+until you've evaluated the actual model.
+
+Create configuration instead:
+
+```csharp
+public sealed class RecognitionOptions
+{
+    public float StrongMatchThreshold { get; set; }
+
+    public float PossibleMatchThreshold { get; set; }
+
+    public float ClusterThreshold { get; set; }
+}
+```
+
+Then calibrate these against real validation data and your product's tolerance for false matches.
+
+---
+
+# 13. Local database
+
+I would use SQLite.
+
+Core tables:
+
+```text
+Photos
+Faces
+Persons
+PersonFaces
+ScanJobs
+Settings
+```
+
+---
+
+# 14. Photos table
+
+Something like:
+
+```sql
+CREATE TABLE Photos
+(
+    Id TEXT PRIMARY KEY,
+
+    PlatformAssetId TEXT NOT NULL,
+
+    FileName TEXT,
+
+    Width INTEGER,
+    Height INTEGER,
+
+    DateCreated TEXT,
+
+    ScanStatus INTEGER,
+
+    LastScanned TEXT,
+
+    ContentFingerprint TEXT
+);
+```
+
+Don't duplicate the full photo into your database.
+
+Store a reference to the platform photo asset.
+
+---
+
+# 15. Faces table
+
+```sql
+CREATE TABLE Faces
+(
+    Id TEXT PRIMARY KEY,
+
+    PhotoId TEXT NOT NULL,
+
+    X REAL NOT NULL,
+    Y REAL NOT NULL,
+    Width REAL NOT NULL,
+    Height REAL NOT NULL,
+
+    Roll REAL,
+    Yaw REAL,
+
+    Embedding BLOB,
+
+    EmbeddingModelVersion TEXT,
+
+    QualityScore REAL,
+
+    CreatedAt TEXT,
+
+    FOREIGN KEY(PhotoId)
+        REFERENCES Photos(Id)
+);
+```
+
+The embedding can be stored as a binary float array.
+
+For example:
+
+```text
+512 × float32
+```
+
+requires only about:
+
+```text
+512 × 4 bytes
+= 2048 bytes
+≈ 2 KB
+```
+
+per face before database overhead.
+
+Even:
+
+```text
+100,000 faces
+```
+
+would therefore be roughly 200 MB of raw 512-dimensional float32 embeddings—not tiny, but very manageable relative to the photo collection itself. You can optimize later if necessary.
+
+---
+
+# 16. Persons table
+
+```sql
+CREATE TABLE Persons
+(
+    Id TEXT PRIMARY KEY,
+
+    DisplayName TEXT,
+
+    IsNamed INTEGER,
+
+    RepresentativeFaceId TEXT,
+
+    CreatedAt TEXT,
+    UpdatedAt TEXT
+);
+```
+
+Example:
+
+```text
+Person 001
+Name: Peter
+Faces: 147
+
+Person 002
+Name: Sarah
+Faces: 93
+
+Person 003
+Name: null
+Faces: 18
+```
+
+---
+
+# 17. PersonFaces table
+
+Many-to-one association:
+
+```sql
+CREATE TABLE PersonFaces
+(
+    PersonId TEXT,
+    FaceId TEXT,
+
+    Confidence REAL,
+
+    IsConfirmed INTEGER,
+
+    PRIMARY KEY(PersonId, FaceId)
+);
+```
+
+This distinction is useful:
+
+```text
+Automatically assigned
+
+versus
+
+User confirmed
+```
+
+A user-confirmed association should carry much greater authority than an automatic clustering result.
+
+---
+
+# 18. Recognition state
+
+I would explicitly distinguish:
+
+```text
+Unknown
+PossibleMatch
+AutomaticMatch
+UserConfirmed
+UserRejected
+```
+
+For example:
+
+```csharp
+public enum FaceAssignmentState
+{
+    Unknown,
+    PossibleMatch,
+    AutomaticMatch,
+    UserConfirmed,
+    UserRejected
+}
+```
+
+This becomes very important later.
+
+If the user says:
+
+> That's not Peter.
+
+you don't want your clustering engine to assign the same face back to Peter tomorrow.
+
+---
+
+# 19. Initial photo scan
+
+The first run will be the expensive operation.
+
+Suppose the user has:
+
+```text
+30,000 photos
+```
+
+Don't load them all simultaneously.
+
+Use batches.
+
+```text
+Photo library
+      ↓
+100 assets
+      ↓
+process
+      ↓
+save checkpoint
+      ↓
+next 100
+```
+
+The exact batch size should be configurable and measured on actual devices.
+
+---
+
+# 20. Processing pipeline
+
+For every photo:
+
+```text
+Get asset
+    ↓
+Check database
+    ↓
+Already processed?
+    │
+   YES → Skip
+    │
+    NO
+    ↓
+Request appropriately sized image
+    ↓
+Face detection
+    ↓
+0 faces?
+    │
+   YES → mark complete
+    │
+    NO
+    ↓
+For each face
+    ↓
+quality check
+    ↓
+alignment
+    ↓
+embedding
+    ↓
+save face
+    ↓
+match / queue for clustering
+```
+
+---
+
+# 21. Do not decode 48-megapixel images unnecessarily
+
+This is an important mobile optimisation.
+
+For face detection you generally don't want:
+
+```text
+8064 × 6048
+```
+
+unless there's a specific need.
+
+Request a downscaled representation, for example:
+
+```text
+~1600–2500 px long edge
+```
+
+depending on device and detector requirements.
+
+Then preserve coordinate mapping:
+
+```text
+Detection image coordinates
+          ↓
+Normalized coordinates
+          ↓
+Original photo coordinates
+```
+
+Store normalized coordinates if possible:
+
+```text
+X      0.28
+Y      0.16
+Width  0.13
+Height 0.22
+```
+
+rather than pixel coordinates.
+
+Then they remain valid regardless of display resolution.
+
+---
+
+# 22. Face quality filtering
+
+Don't embed every detected object blindly.
+
+Create a quality evaluator.
+
+Possible signals:
+
+```text
+face dimensions
+blur
+brightness
+occlusion
+pose
+confidence
+landmark quality
+```
+
+For example:
+
+```csharp
+public sealed class FaceQuality
+{
+    public float Overall { get; init; }
+
+    public float Sharpness { get; init; }
+
+    public float Pose { get; init; }
+
+    public float Size { get; init; }
+}
+```
+
+Extremely poor faces could be detected but excluded from automatic recognition.
+
+---
+
+# 23. Matching existing people
+
+When a new face arrives:
+
+```text
+New face
+   ↓
+Embedding
+   ↓
+Compare with existing identities
+   ↓
+Best candidate
+```
+
+But don't compare against every photograph belonging to Peter forever.
+
+Maintain representative embeddings.
+
+---
+
+# 24. Person prototypes
+
+For each person maintain several representative embeddings:
+
+```text
+Peter
+ │
+ ├── frontal
+ ├── left pose
+ ├── right pose
+ ├── glasses
+ └── older photo
+```
+
+This tends to be more robust than:
+
+```text
+Peter
+ │
+ └── one average face
+```
+
+because appearance can vary substantially.
+
+---
+
+# 25. Clustering unknown people
+
+Initially nobody has names.
+
+You'll have:
+
+```text
+Face1
+Face2
+Face3
+...
+Face5000
+```
+
+You need to produce:
+
+```text
+Cluster A
+ Face1
+ Face19
+ Face81
+
+Cluster B
+ Face2
+ Face7
+ Face300
+
+Cluster C
+ Face9
+ Face10
+```
+
+Potential algorithms include:
+
+```text
+DBSCAN
+HDBSCAN
+Agglomerative clustering
+Graph-based clustering
+```
+
+For an MVP, I'd investigate **DBSCAN/HDBSCAN-style or graph-based clustering**, but benchmark them against the characteristics of the chosen embeddings rather than choosing purely theoretically.
+
+---
+
+# 26. Don't force every face into a person
+
+This is important.
+
+Allow:
+
+```text
+Known cluster
+Unknown cluster
+Unclustered face
+```
+
+A face with poor evidence should stay:
+
+```text
+Unknown
+```
+
+rather than being incorrectly attached to somebody.
+
+For a photo application, false negatives are often less damaging than confidently showing someone's photo under the wrong person.
+
+---
+
+# 27. User confirmation improves results
+
+Provide a screen:
+
+```text
+Is this Peter?
+
+┌─────┐ ┌─────┐ ┌─────┐
+│face │ │face │ │face │
+└─────┘ └─────┘ └─────┘
+
+     YES       NO
+```
+
+Confirmation updates:
+
+```text
+PersonFace.IsConfirmed = true
+```
+
+Rejection should also be stored explicitly.
+
+---
+
+# 28. People screen
+
+The main screen could resemble:
+
+```text
+PEOPLE
+
+┌──────────┐  ┌──────────┐
+│          │  │          │
+│  Peter   │  │  Sarah   │
+│          │  │          │
+└──────────┘  └──────────┘
+  532 photos     291 photos
+
+
+┌──────────┐  ┌──────────┐
+│          │  │          │
+│ Person 3 │  │ Person 4 │
+│          │  │          │
+└──────────┘  └──────────┘
+  97 photos      71 photos
+```
+
+The user can open an unnamed person and select:
+
+```text
+Add Name
+```
+
+---
+
+# 29. Person page
+
+Selecting Peter:
+
+```text
+Peter
+
+532 photos
+
+2026
+──────────────────
+□ □ □ □ □
+□ □ □ □ □
+
+2025
+──────────────────
+□ □ □ □ □
+□ □ □ □ □
+```
+
+Query:
+
+```sql
+SELECT DISTINCT Photos.*
+FROM Photos
+JOIN Faces
+    ON Faces.PhotoId = Photos.Id
+JOIN PersonFaces
+    ON PersonFaces.FaceId = Faces.Id
+WHERE PersonFaces.PersonId = @PersonId;
+```
+
+---
+
+# 30. Multiple people in one photograph
+
+Naturally support:
+
+```text
+Photo123
+
+Face A → Peter
+Face B → Sarah
+Face C → John
+```
+
+Therefore one photo can appear in all three people's galleries.
+
+---
+
+# 31. Search
+
+Eventually:
+
+```text
+Search: Peter
+```
+
+becomes a local database query.
+
+You could later support:
+
+```text
+Peter + Sarah
+```
+
+meaning:
+
+> Show photos containing both Peter and Sarah.
+
+No AI inference is required at query time because you've already indexed the photos.
+
+---
+
+# 32. Incremental scanning
+
+After initial indexing, don't rescan everything.
+
+Store:
+
+```text
+PlatformAssetId
+LastModified
+Fingerprint
+ScanVersion
+ModelVersion
+```
+
+Then:
+
+```text
+Application starts
+      ↓
+Read current photo assets
+      ↓
+Compare with database
+      ↓
+Only new/changed photos
+      ↓
+Process
+```
+
+---
+
+# 33. Version the recognition model
+
+This is essential.
+
+Store:
+
+```text
+EmbeddingModelVersion = "1.0"
+```
+
+Suppose you later ship:
+
+```text
+Model 2.0
+```
+
+Embeddings from different models may not be comparable.
+
+Therefore:
+
+```text
+Face
+ ├── embedding
+ └── modelVersion
+```
+
+Then you can perform controlled re-indexing.
+
+---
+
+# 34. Also version the processing pipeline
+
+I'd store something like:
+
+```text
+DetectorVersion
+EmbeddingModelVersion
+PreprocessingVersion
+ClusteringVersion
+```
+
+Example:
+
+```text
+Detector     1
+Embedding    3
+Preprocess   2
+Cluster      4
+```
+
+This makes migrations and debugging dramatically easier.
+
+---
+
+# 35. Scan jobs
+
+Create:
+
+```text
+ScanJobs
+
+Id
+StartedAt
+CompletedAt
+PhotosProcessed
+FacesDetected
+FacesEmbedded
+Failures
+State
+```
+
+State:
+
+```text
+Pending
+Running
+Paused
+Completed
+Cancelled
+Failed
+```
+
+This allows recovery if Android/iOS terminates your application.
+
+---
+
+# 36. Checkpoint constantly
+
+Never rely on:
+
+```text
+Scan 30,000 photos
+      ↓
+save at end
+```
+
+Instead:
+
+```text
+Photo 1 → commit
+Photo 2 → commit
+...
+```
+
+or small transactional batches.
+
+If the OS kills the process after 7,431 photos:
+
+```text
+restart at ~7,432
+```
+
+rather than starting over.
+
+---
+
+# 37. Concurrency
+
+Don't simply run:
+
+```csharp
+Parallel.ForEach(allPhotos)
+```
+
+Mobile memory will suffer.
+
+Build a bounded pipeline:
+
+```text
+Photo Reader
+    │
+    ▼
+┌────────────┐
+│ bounded Q  │
+└────────────┘
+    │
+    ▼
+Detector
+    │
+    ▼
+Embedder
+    │
+    ▼
+Database Writer
+```
+
+Potentially use:
+
+```csharp
+System.Threading.Channels
+```
+
+for this.
+
+---
+
+# 38. Thermal/battery management
+
+AI processing can heat phones quickly.
+
+Have scan modes:
+
+```text
+Balanced
+Fast
+Battery Saver
+```
+
+And consider pausing/throttling when:
+
+```text
+battery low
+thermal state high
+application background restrictions apply
+```
+
+The exact capabilities differ significantly between Android and iOS.
+
+---
+
+# 39. Android photo access
+
+Implement:
+
+```text
+IPhotoLibrary
+      │
+      ▼
+AndroidPhotoLibrary
+      │
+      ▼
+MediaStore
+```
+
+Do not assume unrestricted filesystem paths.
+
+Modern Android uses scoped storage and photo permissions that vary by OS version.
+
+Your photo abstraction prevents these differences leaking into the rest of the application.
+
+---
+
+# 40. iOS photo access
+
+Use:
+
+```text
+IPhotoLibrary
+      │
+      ▼
+IOSPhotoLibrary
+      │
+      ▼
+PhotoKit
+```
+
+Also design for iOS's limited photo-library permission.
+
+The user may grant access to:
+
+```text
+12 selected photos
+```
+
+rather than their entire library.
+
+The application should still work correctly.
+
+---
+
+# 41. Android detector
+
+Implementation:
+
+```text
+Android
+   ↓
+ML Kit
+   ↓
+Face detection
+```
+
+Return only your cross-platform model:
+
+```csharp
+DetectedFace
+```
+
+Don't expose ML Kit types outside:
+
+```text
+Platforms/Android
+```
+
+---
+
+# 42. iOS detector
+
+Implementation:
+
+```text
+iOS
+ ↓
+Vision
+ ↓
+VNDetectFaceRectanglesRequest
+ / landmark request where required
+```
+
+Again convert everything to:
+
+```csharp
+DetectedFace
+```
+
+so Core doesn't know that Vision exists.
+
+---
+
+# 43. Coordinate systems need special attention
+
+Android, iOS, ML libraries and image libraries may use different origins and orientations.
+
+You can encounter:
+
+```text
+(0,0)
+top-left
+```
+
+versus:
+
+```text
+(0,0)
+bottom-left
+```
+
+and EXIF orientation.
+
+Build one canonical representation:
+
+```text
+Normalized rectangle
+
+origin = top-left
+
+X      0..1
+Y      0..1
+Width  0..1
+Height 0..1
+```
+
+Convert everything to this immediately.
+
+---
+
+# 44. Privacy design
+
+I'd make this a central product feature:
+
+```text
+YOUR PHOTOS STAY ON YOUR PHONE
+```
+
+The application should not require:
+
+```text
+Account
+Cloud storage
+Face API
+Internet connection
+Analytics containing biometric data
+```
+
+Store:
+
+```text
+face embeddings
+person names
+cluster assignments
+scan metadata
+```
+
+inside private application storage.
+
+---
+
+# 45. Database encryption
+
+If privacy is a primary product promise, consider database-at-rest protection.
+
+Especially because:
+
+```text
+face embedding
++
+person name
++
+photo relationship
+```
+
+is sensitive information.
+
+Also use platform security facilities for encryption keys rather than hard-coding keys into the app.
+
+---
+
+# 46. Never log embeddings
+
+Avoid:
+
+```csharp
+_logger.LogDebug(
+    "Embedding: {Embedding}",
+    embedding);
+```
+
+Also avoid logging:
+
+```text
+face thumbnails
+person names unnecessarily
+photo paths
+```
+
+Production telemetry should contain operational information such as:
+
+```text
+ScanDuration=48ms
+FaceCount=2
+InferenceDuration=14ms
+```
+
+not biometric content.
+
+---
+
+# 47. Delete/reset capability
+
+Provide:
+
+```text
+Settings
+
+Face Recognition
+─────────────────
+
+[ Rebuild Face Index ]
+
+[ Delete Face Recognition Data ]
+```
+
+Deleting recognition data should remove:
+
+```text
+Embeddings
+Face thumbnails
+Person names
+Clusters
+Index metadata
+```
+
+without deleting the user's original photos.
+
+---
+
+# 48. Suggested navigation
+
+I'd start with four tabs:
+
+```text
+Photos
+
+People
+
+Scan
+
+Settings
+```
+
+---
+
+# 49. Scan UI
+
+Something like:
+
+```text
+Scanning Photos
+
+████████████░░░░░░░
+
+7,481 / 12,491
+
+Faces found: 3,812
+People discovered: 47
+
+Current speed:
+8.2 photos/sec
+
+[ Pause ]
+```
+
+Don't promise a precise completion time unless you have enough historical throughput to estimate it reasonably.
+
+---
+
+# 50. Background processing caveat
+
+This is one area where mobile OS restrictions matter.
+
+Don't architect the app assuming:
+
+> I'll start scanning and run indefinitely in the background.
+
+Both Android and particularly iOS place restrictions on background execution.
+
+Instead design scanning to be:
+
+```text
+Incremental
+Checkpointed
+Interruptible
+Resumable
+```
+
+Then background execution becomes an optimization rather than a requirement for correctness.
+
+---
+
+# 51. Recognition pipeline service
+
+Central orchestration:
+
+```csharp
+public sealed class FaceProcessingService
+{
+    private readonly IFaceDetector _detector;
+    private readonly IFaceEmbedder _embedder;
+    private readonly IFaceRepository _faces;
+
+    public async Task ProcessAsync(
+        DevicePhoto photo,
+        CancellationToken cancellationToken)
+    {
+        // Decode suitable-size image
+
+        // Detect faces
+
+        // Validate face quality
+
+        // Align/crop faces
+
+        // Generate embeddings
+
+        // Normalize embeddings
+
+        // Save results
+
+        // Attempt matching
+    }
+}
+```
+
+Keep this independent from the UI.
+
+---
+
+# 52. Dependency injection
+
+`MauiProgram.cs` conceptually:
+
+```csharp
+builder.Services.AddSingleton<IPhotoLibrary, PhotoLibrary>();
+
+builder.Services.AddSingleton<IFaceDetector, FaceDetector>();
+
+builder.Services.AddSingleton<IFaceEmbedder, OnnxFaceEmbedder>();
+
+builder.Services.AddSingleton<IFaceMatcher, FaceMatcher>();
+
+builder.Services.AddSingleton<IFaceClusterer, FaceClusterer>();
+
+builder.Services.AddSingleton<IPhotoRepository, PhotoRepository>();
+
+builder.Services.AddSingleton<IFaceRepository, FaceRepository>();
+
+builder.Services.AddSingleton<IPersonRepository, PersonRepository>();
+
+builder.Services.AddSingleton<PhotoScanner>();
+```
+
+Platform-specific registrations may need conditional compilation or platform bootstrap code.
+
+---
+
+# 53. Matching strategy
+
+I would implement matching in stages.
+
+### Stage A
+
+New embedding:
+
+```text
+E
+```
+
+Find candidate people.
+
+### Stage B
+
+Compare against each person's prototypes.
+
+```text
+Peter:
+
+P1
+P2
+P3
+P4
+```
+
+Calculate:
+
+```text
+max similarity(E, P1..P4)
+```
+
+### Stage C
+
+Classify:
+
+```text
+Strong evidence
+      ↓
+automatic assignment
+
+Ambiguous
+      ↓
+Ask user eventually
+
+Weak
+      ↓
+Unknown
+```
+
+---
+
+# 54. Avoid O(N) matching eventually
+
+Initially, comparing 1,000 embeddings is trivial enough.
+
+At:
+
+```text
+100,000+
+```
+
+faces, repeated brute-force searches become increasingly expensive.
+
+Eventually introduce approximate nearest-neighbour indexing.
+
+Conceptually:
+
+```text
+Embedding
+    ↓
+Vector Index
+    ↓
+Nearest 20 faces
+    ↓
+Detailed comparison
+```
+
+Candidates include HNSW-style indexes.
+
+But I would **not build this in V1**.
+
+Start with straightforward vector comparisons and measure actual performance.
+
+---
+
+# 55. Clustering should be asynchronous from scanning
+
+Don't make:
+
+```text
+scan photo
+ ↓
+recluster entire database
+```
+
+Instead:
+
+```text
+SCAN PIPELINE
+
+photos → faces → embeddings
+```
+
+and:
+
+```text
+CLUSTER PIPELINE
+
+new embeddings
+      ↓
+candidate matching
+      ↓
+incremental clusters
+```
+
+Occasionally:
+
+```text
+rebuild/optimize clusters
+```
+
+---
+
+# 56. Cluster merging
+
+You may initially get:
+
+```text
+Peter A
+Peter B
+```
+
+because one cluster contains:
+
+```text
+Peter age 20–25
+```
+
+and another:
+
+```text
+Peter age 35–40
+```
+
+Allow:
+
+```text
+Merge People
+```
+
+User selects:
+
+```text
+Peter A + Peter B
+```
+
+→
+
+```text
+Peter
+```
+
+This correction mechanism is essential.
+
+---
+
+# 57. Cluster splitting
+
+The reverse also happens:
+
+```text
+Peter + Peter's brother
+```
+
+might accidentally become one cluster.
+
+Provide:
+
+```text
+Not this person
+```
+
+or eventually:
+
+```text
+Split Person
+```
+
+These user corrections become constraints for future clustering.
+
+---
+
+# 58. Representative thumbnail selection
+
+Don't just use the first face.
+
+Score candidates based on:
+
+```text
+size
+sharpness
+frontal pose
+lighting
+occlusion
+confidence
+```
+
+Then:
+
+```text
+RepresentativeFace =
+    highest quality confirmed face
+```
+
+This makes the People screen look substantially better.
+
+---
+
+# 59. Testing strategy
+
+This project needs more than unit tests.
+
+Create:
+
+```text
+tests/
+
+FaceVault.Core.Tests
+FaceVault.AI.Tests
+FaceVault.Data.Tests
+FaceVault.IntegrationTests
+```
+
+---
+
+# 60. Vector tests
+
+Test:
+
+```text
+Normalize()
+CosineSimilarity()
+Distance()
+```
+
+Examples:
+
+```text
+same vector
+similarity ≈ 1
+
+orthogonal vectors
+similarity ≈ 0
+```
+
+---
+
+# 61. Recognition evaluation
+
+Build an evaluation dataset where identities are known.
+
+For example:
+
+```text
+Person A
+  50 photos
+
+Person B
+  40 photos
+
+Person C
+  70 photos
+```
+
+Test:
+
+```text
+same-person pairs
+different-person pairs
+```
+
+Then calculate metrics such as:
+
+```text
+False Accept Rate
+False Reject Rate
+ROC
+precision
+recall
+```
+
+That's how you choose your matching threshold.
+
+Not by intuition.
+
+---
+
+# 62. Device testing
+
+Test at minimum across:
+
+```text
+low-end Android
+mid-range Android
+high-end Android
+
+older supported iPhone
+recent iPhone
+```
+
+Measure:
+
+```text
+photos/sec
+faces/sec
+inference ms
+memory
+battery consumption
+temperature
+database size
+startup time
+```
+
+---
+
+# 63. Difficult face cases
+
+Your test corpus should include:
+
+```text
+side profiles
+sunglasses
+normal glasses
+hats
+beards
+facial hair changes
+low light
+bright sunlight
+blur
+group photographs
+small faces
+old photographs
+children/adults where appropriate
+age progression
+different hairstyles
+partial occlusion
+printed photos
+screens showing faces
+```
+
+Expect some failures. Recognition isn't perfect.
+
+---
+
+# 64. Duplicate photos
+
+Consider perceptual hashes later:
+
+```text
+pHash / dHash
+```
+
+This allows you to recognize:
+
+```text
+same image
+resized copy
+slightly compressed copy
+```
+
+and avoid unnecessary repeated processing.
+
+Not required for MVP.
+
+---
+
+# 65. Face thumbnails
+
+Don't repeatedly decode an enormous original image just to display:
+
+```text
+People → Peter
+```
+
+Generate a small cached face thumbnail.
+
+Example:
+
+```text
+256 × 256
+```
+
+Store:
+
+```text
+AppData/
+faces/
+   01/
+      face-id.webp
+```
+
+or an equivalent private cache arrangement.
+
+These thumbnails can be regenerated, so distinguish cache from authoritative metadata.
+
+---
+
+# 66. Data model summary
+
+Final logical model:
+
+```text
+Photo
+ │
+ ├── Face
+ │     │
+ │     ├── Embedding
+ │     │
+ │     └── PersonFace
+ │             │
+ │             ▼
+ │           Person
+ │
+ └── Scan metadata
+```
+
+A photo:
+
+```text
+1 → many Faces
+```
+
+A person:
+
+```text
+1 → many Faces
+```
+
+---
+
+# 67. MVP definition
+
+Do **not** try to recreate Google Photos in version one.
+
+I'd define MVP as:
+
+```text
+✓ MAUI Android/iOS application
+
+✓ Request photo permissions
+
+✓ Enumerate gallery
+
+✓ Detect faces
+
+✓ Generate embeddings offline
+
+✓ SQLite persistence
+
+✓ Compare embeddings
+
+✓ Basic clustering
+
+✓ People screen
+
+✓ Assign name
+
+✓ View person's photos
+
+✓ Merge incorrect duplicate people
+
+✓ Reject incorrect face
+
+✓ Resume interrupted scan
+
+✓ No internet dependency
+```
+
+---
+
+# 68. Phase 1 — technical spike
+
+Before building the full UI:
+
+```text
+Photo
+ ↓
+detect
+ ↓
+crop
+ ↓
+embed
+ ↓
+compare
+```
+
+Use approximately:
+
+```text
+100–500 known test photos
+```
+
+The goal is answering:
+
+> Can our chosen detector + embedding model reliably distinguish people on actual Android/iOS hardware?
+
+Do this **before** investing heavily in application UI.
+
+---
+
+# 69. Phase 2 — photo library
+
+Implement:
+
+```text
+Android MediaStore
+iOS PhotoKit
+```
+
+and normalize them behind:
+
+```csharp
+IPhotoLibrary
+```
+
+Validate:
+
+```text
+permissions
+limited permissions
+large libraries
+iCloud-backed assets
+deleted assets
+changed assets
+```
+
+---
+
+# 70. Phase 3 — detection
+
+Implement:
+
+```text
+Android → ML Kit
+iOS → Vision
+```
+
+Test:
+
+```text
+single face
+multiple faces
+rotated image
+portrait
+landscape
+large group
+no face
+```
+
+---
+
+# 71. Phase 4 — embedding
+
+Integrate the selected licensed model.
+
+Implement:
+
+```text
+ImagePreprocessor
+OnnxFaceEmbedder
+VectorMath
+```
+
+Benchmark inference.
+
+Target should be defined from measured UX needs rather than an arbitrary millisecond requirement.
+
+---
+
+# 72. Phase 5 — database
+
+Implement:
+
+```text
+Photos
+Faces
+Persons
+PersonFaces
+ScanJobs
+Settings
+```
+
+Add migrations from day one.
+
+Never assume database schema V1 remains forever.
+
+---
+
+# 73. Phase 6 — scanning engine
+
+Implement:
+
+```text
+PhotoScanner
+FaceProcessingService
+ScanCoordinator
+```
+
+Requirements:
+
+```text
+pause
+resume
+cancel
+checkpoint
+progress
+error handling
+retry
+```
+
+---
+
+# 74. Phase 7 — recognition
+
+Start with:
+
+```text
+cosine similarity
+```
+
+Build:
+
+```csharp
+IFaceMatcher
+```
+
+Return:
+
+```csharp
+public sealed record FaceMatch(
+    Guid PersonId,
+    float Score,
+    MatchConfidence Confidence);
+```
+
+---
+
+# 75. Phase 8 — clustering
+
+Take unassigned embeddings:
+
+```text
+Unknown faces
+      ↓
+clustering
+      ↓
+Person candidates
+```
+
+Do not automatically give them names.
+
+Display:
+
+```text
+Person 1
+Person 2
+Person 3
+```
+
+until the user names them.
+
+---
+
+# 76. Phase 9 — People UI
+
+Implement:
+
+```text
+PeoplePage
+PersonPage
+RenamePerson
+MergePeople
+RemoveFace
+```
+
+This gives you a usable product.
+
+---
+
+# 77. Phase 10 — optimisation
+
+Only after profiling:
+
+```text
+image downsampling
+model optimization
+quantization
+parallel processing
+thumbnail cache
+vector indexing
+batch database writes
+memory pooling
+```
+
+Don't prematurely build a complicated vector database.
+
+SQLite + arrays will go surprisingly far.
+
+---
+
+# 78. Phase 11 — privacy/security review
+
+Before release review:
+
+```text
+photo permissions
+database storage
+backup behaviour
+logs
+crash reporting
+analytics
+temporary files
+face thumbnail cache
+embedding storage
+encryption
+delete/reset behaviour
+privacy disclosure
+```
+
+Particularly verify whether application backups could unintentionally transfer recognition data to cloud backup services.
+
+---
+
+# 79. Phase 12 — model update strategy
+
+Eventually you will improve the model.
+
+Build this workflow now:
+
+```text
+App update
+   ↓
+Model version changed?
+   ↓
+YES
+   ↓
+Mark embeddings stale
+   ↓
+Reprocess gradually
+```
+
+Don't force the user to rescan 30,000 photos immediately after updating the application.
+
+---
+
+# 80. Error handling
+
+A photo can fail because:
+
+```text
+asset unavailable
+iCloud download unavailable
+corrupt image
+unsupported format
+out of memory
+detector failure
+model inference failure
+permission revoked
+app terminated
+```
+
+One bad photograph must never stop the entire scan.
+
+```text
+Photo 928
+ERROR
+ ↓
+record failure
+ ↓
+Photo 929
+```
+
+Then allow:
+
+```text
+Retry failed photos
+```
+
+---
+
+# 81. Privacy architecture
+
+The final architecture should effectively be:
+
+```text
+             DEVICE
+┌───────────────────────────────────────┐
+│                                       │
+│  System Photo Library                 │
+│          │                            │
+│          ▼                            │
+│  Photo Access Layer                   │
+│          │                            │
+│          ▼                            │
+│  Face Detector                        │
+│          │                            │
+│          ▼                            │
+│  Face Alignment                       │
+│          │                            │
+│          ▼                            │
+│  Local Embedding Model                │
+│          │                            │
+│          ▼                            │
+│  Embedding                            │
+│          │                            │
+│     ┌────┴─────┐                      │
+│     ▼          ▼                      │
+│  SQLite     Matcher                   │
+│                 │                     │
+│                 ▼                     │
+│              Clusterer                │
+│                 │                     │
+│                 ▼                     │
+│               People                  │
+│                                       │
+└───────────────────────────────────────┘
+
+                X
+                │
+             Internet
+                │
+                X
+```
+
+That boundary is worth preserving throughout development.
+
+---
+
+# 82. One architectural change I'd strongly recommend
+
+Although the application is a **face recognition app**, don't make "AI" the centre of the codebase.
+
+Think of it as an **offline indexing system**:
+
+```text
+                    INDEXER
+                       │
+       ┌───────────────┼───────────────┐
+       ▼               ▼               ▼
+    Photos           Faces          People
+       │               │               │
+       └───────────────┼───────────────┘
+                       ▼
+                    Search
+```
+
+The AI model is simply one component that converts:
+
+```text
+face image → searchable vector
+```
+
+That separation will make the app considerably easier to maintain.
+
+---
+
+# 83. Recommended development order
+
+If I were building this from zero, I would **not** begin with the People screen.
+
+I'd build in this order:
+
+```text
+1. MAUI shell
+      ↓
+2. Read device photos
+      ↓
+3. Detect faces
+      ↓
+4. Display bounding boxes
+      ↓
+5. Crop/alignment
+      ↓
+6. Run embedding model
+      ↓
+7. Compare two manually selected faces
+      ↓
+8. Validate recognition quality
+      ↓
+9. SQLite
+      ↓
+10. Batch scanner
+      ↓
+11. Person matching
+      ↓
+12. Clustering
+      ↓
+13. People UI
+      ↓
+14. User corrections
+      ↓
+15. Performance optimization
+      ↓
+16. Security/privacy hardening
+```
+
+The critical milestone is **#7–8**.
+
+Before building the rest of the product, prove:
+
+```text
+Photo of Peter #1
+       ↓
+    embedding
+       │
+       │ HIGH similarity
+       ▼
+Photo of Peter #2
+
+
+Photo of Peter
+       ↓
+    embedding
+       │
+       │ LOW similarity
+       ▼
+Photo of John
+```
+
+If that works reliably with your chosen licensed model on real mobile devices, the rest is mostly conventional mobile/database/indexing engineering.
+
+The end result can therefore be a **100% local MAUI application with no subscription AI API, no per-image charge, and no requirement to send users' photographs to a server**. Your main non-code decision before implementation is selecting and validating a face-embedding model whose **weights, training provenance/licence, mobile performance and accuracy** are acceptable for your intended distribution.
+

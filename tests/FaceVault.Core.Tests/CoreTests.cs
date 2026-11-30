@@ -1,0 +1,683 @@
+using FaceVault.Core.Detection;
+using FaceVault.Core.Interfaces;
+using FaceVault.Core.Data.Repositories;
+using FaceVault.Core.Data.Entities;
+using FaceVault.Core.Models;
+using FaceVault.Core.Services;
+
+namespace FaceVault.Core.Tests;
+
+public class VectorMathTests
+{
+    [Fact] public void Normalize_ProducesUnitLength()
+    { var v = new float[] { 3, 4 }; VectorMath.Normalize(v); Assert.Equal(1f, MathF.Sqrt(v[0] * v[0] + v[1] * v[1]), 4); }
+    [Fact] public void Normalize_ZeroVectorUnchanged()
+    { var v = new float[3]; VectorMath.Normalize(v); Assert.All(v, x => Assert.Equal(0f, x)); }
+    [Fact] public void Cosine_SameVectorIsOne() => Assert.Equal(1f, VectorMath.CosineSimilarity([1, 2, 3], [1, 2, 3]), 5);
+    [Fact] public void Cosine_OrthogonalIsZero() => Assert.Equal(0f, VectorMath.CosineSimilarity([1, 0], [0, 1]), 5);
+    [Fact] public void Cosine_LengthMismatchThrows() => Assert.Throws<ArgumentException>(() => VectorMath.CosineSimilarity([1], [1, 2]));
+    [Fact] public void Bytes_RoundTrip() { var v = new[] { 0.5f, -1.25f, 9f }; Assert.Equal(v, VectorMath.FromBytes(VectorMath.ToBytes(v))); }
+}
+
+public class MatcherTests
+{
+    [Fact] public void StrongPossibleNone()
+    {
+        var o = new RecognitionOptions { StrongMatchThreshold = 0.8f, PossibleMatchThreshold = 0.5f };
+        var m = new FaceMatcher(o);
+        var pid = Guid.NewGuid();
+        var people = new[] { new PersonPrototypes(pid, [new float[] { 1, 0 }], new HashSet<Guid>()) };
+        Assert.Equal(MatchConfidence.Strong, m.FindBestMatch([1, 0], people)!.Confidence);
+        Assert.Equal(MatchConfidence.Possible, m.FindBestMatch([0.6f, 0.8f], people)!.Confidence);
+        Assert.Null(m.FindBestMatch([0, 1], people));
+    }
+    [Fact] public void RejectedFaceIsSkipped()
+    {
+        var m = new FaceMatcher(new RecognitionOptions());
+        var face = Guid.NewGuid();
+        var people = new[] { new PersonPrototypes(Guid.NewGuid(), [new float[] { 1, 0 }], new HashSet<Guid> { face }) };
+        Assert.Null(m.FindBestMatch([1, 0], people, face));
+        Assert.NotNull(m.FindBestMatch([1, 0], people, Guid.NewGuid()));
+    }
+}
+
+public class ClustererTests
+{
+    [Fact] public void SeparatesGroupsAndLeavesNoise()
+    {
+        var c = new DbscanClusterer(new RecognitionOptions { ClusterThreshold = 0.9f, ClusterMinPoints = 2 });
+        var vs = new List<float[]> { N(1, 0, 0), N(1, .05f, 0), N(0, 1, 0), N(0, 1, .05f), N(0, 0, 1) };
+        var cl = c.Cluster(vs);
+        Assert.Equal(2, cl.Count);
+        Assert.DoesNotContain(4, cl.SelectMany(x => x));
+    }
+    static float[] N(params float[] v) { VectorMath.Normalize(v); return v; }
+}
+
+public class PipelineTests
+{
+    static string[] Photos() => ["p1_alice", "p2_alice", "p3_alice_bob", "p4_bob", "p5_bob", "p6_none", "p7_carol"];
+
+    [Fact] public async Task Scan_GroupsPeopleAndFindsPhotos()
+    {
+        using var h = new Harness(Photos());
+        await h.RunScanAsync();
+        Assert.Equal(ScanState.Completed, h.Scanner.Progress.State);
+        var people = await h.Persons.GetSummariesAsync();
+        Assert.Equal(2, people.Count);                          // carol has a single face → stays unknown
+        var alice = people.OrderByDescending(p => p.PhotoCount).First(p => p.PhotoCount == 3 || p.PhotoCount == 3);
+        Assert.All(people, p => Assert.Equal(3, p.PhotoCount));
+        var photos = await h.Photos.GetPhotosForPersonAsync(people[0].Id);
+        Assert.Equal(3, photos.Count);
+        Assert.Equal(1, await h.Faces.CountUnassignedAsync());
+    }
+
+    [Fact] public async Task Scan_IsIncrementalAndSkipsDone()
+    {
+        using var h = new Harness(Photos());
+        await h.RunScanAsync();
+        var faces = await h.Faces.CountAsync();
+        h.Library.Ids.Add("p8_alice");
+        await h.RunScanAsync();
+        Assert.Equal(faces + 1, await h.Faces.CountAsync());
+        Assert.Equal(2, await h.Persons.CountAsync());            // new Alice photo joined the existing person
+        Assert.Equal(4, (await h.Persons.GetSummariesAsync()).Max(p => p.PhotoCount));
+    }
+
+    [Fact] public async Task Scan_BadPhotoDoesNotStopScan_AndCanBeRetried()
+    {
+        using var h = new Harness(Photos());
+        h.Library.Broken.Add("p2_alice");
+        await h.RunScanAsync();
+        Assert.Equal(1, h.Scanner.Progress.PhotosFailed);
+        Assert.Equal(1, await h.Photos.CountAsync(PhotoScanStatus.Failed));
+        Assert.Equal(6, await h.Photos.CountAsync(PhotoScanStatus.Scanned));
+        h.Library.Broken.Clear(); h.Scanner.RetryFailed = true;
+        await h.RunScanAsync();
+        Assert.Equal(0, await h.Photos.CountAsync(PhotoScanStatus.Failed));
+    }
+
+    [Fact] public async Task Scan_RetryThatKeepsFailing_TriesEachPhotoOnce_AndEnds()
+    {
+        using var h = new Harness(Photos());
+        h.Library.Broken.Add("p2_alice"); h.Library.Broken.Add("p4_bob");
+        await h.RunScanAsync();
+        h.Scanner.RetryFailed = true;
+        var run = h.RunScanAsync();
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(10000)));   // used to loop forever on photos that fail again
+        Assert.Equal(2, h.Scanner.Progress.PhotosProcessed);
+        Assert.Equal(2, await h.Photos.CountAsync(PhotoScanStatus.Failed));
+        var reasons = await h.Photos.GetFailureReasonsAsync();
+        Assert.Equal(2, reasons.Sum(r => r.Count));
+    }
+
+    [Fact] public async Task Scan_WithFolderFilter_KeepsPhotosOutsideTheFilter()
+    {
+        using var h = new Harness(Photos());
+        await h.RunScanAsync();
+        h.Library.FolderFilter = ["only-this-folder"];   // the fake library ignores it, so simulate a narrowed listing
+        h.Library.Ids.RemoveAll(i => i != "p1_alice");
+        await h.RunScanAsync();
+        Assert.Equal(7, await h.Photos.CountAsync());
+    }
+
+    [Fact] public async Task Scan_RemovedPhotosAreDropped()
+    {
+        using var h = new Harness(Photos());
+        await h.RunScanAsync();
+        h.Library.Ids.Remove("p7_carol");
+        await h.RunScanAsync();
+        Assert.Equal(6, await h.Photos.CountAsync());
+    }
+
+    [Fact] public async Task Scan_CancelThenResumeCompletes()
+    {
+        using var h = new Harness(Enumerable.Range(0, 60).Select(i => $"p{i}_{(i % 2 == 0 ? "alice" : "bob")}"));
+        var t = h.Scanner.StartAsync();
+        h.Scanner.Cancel();
+        await t;
+        await h.RunScanAsync();
+        Assert.Equal(60, await h.Photos.CountAsync(PhotoScanStatus.Scanned));
+    }
+
+    [Fact] public async Task ModelChange_MarksStaleAndReprocesses()
+    {
+        using var h = new Harness(Photos());
+        await h.RunScanAsync();
+        h.Embedder.ModelVersion = "fake-2";
+        await h.RunScanAsync();
+        var f = (await h.Faces.GetForPhotoAsync("p1_alice")).Single();
+        Assert.Equal("fake-2", f.EmbeddingModelVersion);
+    }
+
+    [Fact] public async Task NoModel_StoresFacesWithoutEmbeddings()
+    {
+        using var h = new Harness(Photos());
+        h.Embedder.IsAvailable = false;
+        await h.RunScanAsync();
+        Assert.Equal(0, await h.Persons.CountAsync());
+        Assert.True(await h.Faces.CountAsync() > 0);
+    }
+}
+
+public class CorrectionTests
+{
+    static async Task<(Harness h, List<PersonSummary> people)> Setup()
+    {
+        var h = new Harness(["p1_alice", "p2_alice", "p3_alice", "p4_bob", "p5_bob"]);
+        await h.RunScanAsync();
+        return (h, await h.Persons.GetSummariesAsync());
+    }
+
+    [Fact] public async Task Rename_SetsNamed()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        await h.People.RenameAsync(people[0].Id, "  Peter ");
+        var p = await h.Persons.GetAsync(people[0].Id);
+        Assert.True(p!.IsNamed); Assert.Equal("Peter", p.DisplayName);
+        await h.People.RenameAsync(people[0].Id, "");
+        Assert.False((await h.Persons.GetAsync(people[0].Id))!.IsNamed);
+    }
+
+    [Fact] public async Task Merge_MovesFacesAndDeletesSource()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        await h.People.MergeAsync(people[0].Id, [people[1].Id]);
+        var after = await h.Persons.GetSummariesAsync();
+        Assert.Single(after);
+        Assert.Equal(5, after[0].PhotoCount);
+    }
+
+    [Fact] public async Task Reject_IsPermanentAcrossReclustering()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var big = people.OrderByDescending(p => p.FaceCount).First();
+        var face = (await h.Faces.GetForPersonAsync(big.Id)).First();
+        await h.People.RejectFaceAsync(big.Id, face.Id);
+        Assert.DoesNotContain(await h.Faces.GetForPersonAsync(big.Id), f => f.Id == face.Id);
+        await h.People.ClusterUnassignedAsync();
+        Assert.DoesNotContain(await h.Faces.GetForPersonAsync(big.Id), f => f.Id == face.Id);
+    }
+
+    [Fact] public async Task Reset_RemovesEverything()
+    {
+        var (h, _) = await Setup(); using var _h = h;
+        await h.Db.ResetAsync();
+        Assert.Equal(0, await h.Faces.CountAsync()); Assert.Equal(0, await h.Persons.CountAsync()); Assert.Equal(0, await h.Photos.CountAsync());
+    }
+
+    [Fact] public async Task MultiplePeopleInOnePhoto_AppearInBothGalleries()
+    {
+        using var h = new Harness(["p1_alice_bob", "p2_alice_bob", "p3_alice", "p4_bob"]);
+        await h.RunScanAsync();
+        var people = await h.Persons.GetSummariesAsync();
+        Assert.Equal(2, people.Count);
+        var both = await h.Photos.GetPhotosWithAllPeopleAsync(people.Select(p => p.Id).ToList());
+        Assert.Equal(2, both.Count);
+    }
+}
+
+public class TaggingTests
+{
+    static async Task<(Harness h, TaggingService t)> Setup(params string[] ids)
+    {
+        var h = new Harness(ids);
+        var proc = new FaceProcessingService(new FakeDetector(), new FakePreprocessor(), h.Embedder, h.Options);
+        var t = new TaggingService(h.Photos, h.Faces, h.Persons, proc, h.People, h.Thumbs, h.Embedder);
+        await Task.CompletedTask;
+        return (h, t);
+    }
+
+    static ImageData Img(string id) => new() { Jpeg = System.Text.Encoding.UTF8.GetBytes(id), Width = 1000, Height = 800 };
+    static DevicePhoto Dev(string id) => new() { Id = id, Width = 1000, Height = 800, DateCreated = DateTime.UtcNow, DateModified = DateTime.UtcNow };
+
+    [Fact] public async Task GroupPhoto_ShowsEveryFace_AndTagsThemByName()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice_bob_carol"), Img("g1_alice_bob_carol"));
+        Assert.Equal(3, a.Faces.Count);
+        Assert.All(a.Faces, f => Assert.Null(f.PersonName));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        await t.TagFaceAsync(a.Faces[1].Face.Id, "alice ");          // same person, case/space-insensitive
+        var views = await t.GetFacesAsync("g1_alice_bob_carol");
+        Assert.Equal("Alice", views[0].PersonName);
+        Assert.True(views[0].IsConfirmed);
+        Assert.Equal(views[0].PersonId, views[1].PersonId);
+        Assert.Equal(2, await h.Persons.CountAsync() + 1);           // one person created; two faces share it
+    }
+
+    [Fact] public async Task TaggedFace_TeachesRecognition_ForOtherPhotos()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        // Later, a different photo of Alice is analysed: the existing name is suggested automatically.
+        var b = await t.AnalyzeAsync(Dev("g2_alice"), Img("g2_alice"));
+        Assert.Equal("Alice", b.Faces[0].PersonName);
+        Assert.False(b.Faces[0].IsConfirmed);                          // suggestion, not a user confirmation
+    }
+
+    [Fact] public async Task Retag_MovesFace_AndRemovesEmptiedPerson()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alicia");
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        var people = await h.Persons.GetAllAsync();
+        Assert.Single(people);
+        Assert.Equal("Alice", people[0].DisplayName);
+    }
+
+    [Fact] public async Task Untag_ClearsName()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        await t.UntagFaceAsync(a.Faces[0].Face.Id);
+        Assert.Null((await t.GetFacesAsync("g1_alice"))[0].PersonName);
+    }
+
+    [Fact] public async Task EmptyName_Throws()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await Assert.ThrowsAsync<ArgumentException>(() => t.TagFaceAsync(a.Faces[0].Face.Id, "  "));
+    }
+
+    [Fact] public async Task ClearingASuggestion_MeansNotThem_AndItDoesNotComeBack()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        var b = await t.AnalyzeAsync(Dev("g2_alice"), Img("g2_alice"));
+        Assert.Equal("Alice", b.Faces[0].PersonName);                                  // suggested
+        await t.UntagFaceAsync(b.Faces[0].Face.Id);                                    // user says no
+        Assert.Null((await t.GetFacesAsync("g2_alice"))[0].PersonName);
+        await h.People.ReassignUnknownAsync();                                         // a later "find more" sweep
+        Assert.Null((await t.GetFacesAsync("g2_alice"))[0].PersonName);
+    }
+
+    [Fact] public async Task SamePersonIsNotSuggestedTwiceInOnePhoto()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice"), Img("g1_alice"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        // Two look-alikes of Alice in one photo: only the confirmed one may carry the name; the other stays unnamed.
+        var b = await t.AnalyzeAsync(Dev("g2_alice_alice"), Img("g2_alice_alice"));
+        await t.TagFaceAsync(b.Faces[0].Face.Id, "Alice");
+        var views = await t.GetFacesAsync("g2_alice_alice");
+        Assert.Equal(1, views.Count(v => v.PersonName == "Alice"));
+    }
+
+    [Fact] public async Task LookCloser_KeepsExistingNames_AndDoesNotDuplicateFaces()
+    {
+        var (h, t) = await Setup(); using var _ = h;
+        var a = await t.AnalyzeAsync(Dev("g1_alice_bob"), Img("g1_alice_bob"));
+        await t.TagFaceAsync(a.Faces[0].Face.Id, "Alice");
+        var again = await t.AnalyzeAsync(Dev("g1_alice_bob"), Img("g1_alice_bob"), forceRedetect: true);
+        Assert.Equal(2, again.Faces.Count);                                            // nothing new found → nothing added
+        Assert.Equal("Alice", again.Faces.Single(f => f.Face.Id == a.Faces[0].Face.Id).PersonName);
+        Assert.True(again.Faces.Single(f => f.Face.Id == a.Faces[0].Face.Id).IsConfirmed);
+    }
+}
+
+
+public class MergeSuggestionTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+
+    /// <summary>Adds a person with one face per (photo, embedding).</summary>
+    static async Task<Guid> AddPerson(Harness h, string? name, params (string photo, float[] emb)[] faces)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        foreach (var (photo, emb) in faces)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, State = (int)FaceAssignmentState.AutomaticMatch });
+        }
+        return pid;
+    }
+
+    static MergeSuggestionService Svc(Harness h) => new(h.Persons, h.Faces, h.Settings, h.Embedder, h.Options);
+
+    [Fact] public async Task SimilarPeopleInDifferentPhotos_AreSuggested_AndReportProgress()
+    {
+        using var h = new Harness([]);
+        var a = await AddPerson(h, null, ("p1", Unit(1, 0.2f)));
+        var b = await AddPerson(h, null, ("p2", Unit(1, 0.3f)));            // very similar to a
+        await AddPerson(h, null, ("p3", Unit(0, 0, 1)));                    // unrelated
+        var reports = new List<(int, int)>();
+        var found = await Svc(h).FindAsync(new SyncProgress(reports));
+        Assert.Single(found);
+        Assert.Equal(new HashSet<Guid> { a, b }, new HashSet<Guid> { found[0].AId, found[0].BId });
+        Assert.Equal((3, 3), reports.Last());                               // "3 of 3 people"
+    }
+
+    [Fact] public async Task PeopleTogetherInAPhoto_AreNeverSuggested()
+    {
+        using var h = new Harness([]);
+        await AddPerson(h, null, ("same-photo", Unit(1, 0.2f)));
+        await AddPerson(h, null, ("same-photo", Unit(1, 0.3f)));            // look alike, but in one photo → two people
+        Assert.Empty(await Svc(h).FindAsync());
+    }
+
+    [Fact] public async Task TwoDifferentlyNamedPeople_AreNeverSuggested_ButNamedPlusUnnamedIs()
+    {
+        using var h = new Harness([]);
+        await AddPerson(h, "Dan", ("p1", Unit(1, 0.2f)));
+        await AddPerson(h, "Daniel", ("p2", Unit(1, 0.3f)));
+        Assert.Empty(await Svc(h).FindAsync());
+        await AddPerson(h, null, ("p3", Unit(1, 0.25f)));
+        Assert.Equal(2, (await Svc(h).FindAsync()).Count);                  // the unnamed one pairs with each named one
+    }
+
+    [Fact] public async Task DismissedPair_DoesNotComeBack()
+    {
+        using var h = new Harness([]);
+        var a = await AddPerson(h, null, ("p1", Unit(1, 0.2f)));
+        var b = await AddPerson(h, null, ("p2", Unit(1, 0.3f)));
+        var svc = Svc(h);
+        Assert.Single(await svc.FindAsync());
+        await svc.DismissAsync(b, a);                                       // order must not matter
+        Assert.Empty(await svc.FindAsync());
+        Assert.Empty(svc.Latest);
+    }
+
+    sealed class SyncProgress(List<(int, int)> sink) : IProgress<(int Done, int Total)> { public void Report((int Done, int Total) v) => sink.Add(v); }
+}
+
+public class NamingServiceTests
+{
+    static async Task<(Guid person, Guid face)> Add(Harness h, string photo, string? name, bool linked)
+    {
+        var pid = Guid.NewGuid();
+        var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, CreatedAt = DateTime.UtcNow };
+        await h.Faces.AddAsync([f]);
+        if (linked)
+        {
+            await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, State = (int)FaceAssignmentState.AutomaticMatch });
+        }
+        return (pid, f.Id);
+    }
+
+    static NamingService Svc(Harness h) => new(h.Persons, h.Faces, h.People, new TaggingService(h.Photos, h.Faces, h.Persons, new FaceProcessingService(new FakeDetector(), new FakePreprocessor(), h.Embedder, h.Options), h.People, h.Thumbs, h.Embedder));
+
+    [Fact] public async Task Queue_HasUnnamedPeopleFirst_ThenUngroupedFaces_AndSkipsNamed()
+    {
+        using var h = new Harness([]);
+        var (named, _) = await Add(h, "p1", "Ann", true);
+        var (unnamed, _) = await Add(h, "p2", null, true);
+        var (_, loose) = await Add(h, "p3", null, false);
+        var q = await Svc(h).BuildQueueAsync();
+        Assert.Equal(2, q.Count);
+        Assert.Equal(unnamed, q[0].PersonId);
+        Assert.Equal(loose, q[1].FaceId);
+        Assert.DoesNotContain(q, i => i.PersonId == named);
+    }
+
+    [Fact] public async Task NamingAPerson_WithAnExistingName_MergesInsteadOfDuplicating()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "p1", "Ann", true);
+        var (other, _) = await Add(h, "p2", null, true);
+        var outcome = (await Svc(h).NameAsync(new NamingItem(other, null, null), "ann")).Outcome;
+        Assert.Equal(NamingOutcome.MergedIntoExisting, outcome);
+        var all = await h.Persons.GetAllAsync();
+        Assert.Single(all);
+        Assert.Equal(ann, all[0].Id);
+        Assert.Equal(2, (await h.Faces.GetForPersonAsync(ann)).Count);
+    }
+
+    [Fact] public async Task NamingAnUngroupedFace_CreatesAPerson_ThenLeavesTheQueue()
+    {
+        using var h = new Harness([]);
+        var (_, loose) = await Add(h, "p1", null, false);
+        var svc = Svc(h);
+        Assert.Equal(NamingOutcome.Named, (await svc.NameAsync(new NamingItem(null, loose, "p1"), "Bo")).Outcome);
+        Assert.Empty(await svc.BuildQueueAsync());
+        Assert.Contains(await h.Persons.GetAllAsync(), p => p.DisplayName == "Bo" && p.IsNamed);
+    }
+}
+
+public class ScrfdDecoderTests
+{
+    [Fact]
+    public void Decodes_one_anchor_into_a_normalised_face_and_ignores_low_scores()
+    {
+        // 640 input, stride 8 → 80x80 cells x 2 anchors. Put one confident anchor in cell (10, 5) = anchor index (5*80+10)*2.
+        float[][] Empty(int per) => ScrfdDecoder.Strides.Select(s => new float[(640 / s) * (640 / s) * ScrfdDecoder.AnchorsPerCell * per]).ToArray();
+        var scores = Empty(1); var boxes = Empty(4); var kps = Empty(10);
+        var i = (5 * 80 + 10) * 2;
+        scores[0][i] = 0.9f; scores[0][i + 1] = 0.2f;                      // second anchor is below threshold
+        boxes[0][i * 4] = 2; boxes[0][i * 4 + 1] = 2; boxes[0][i * 4 + 2] = 2; boxes[0][i * 4 + 3] = 2;   // ±2 strides = ±16px around (80,40)
+        for (var p = 0; p < 5; p++) { kps[0][i * 10 + p * 2] = p - 2; kps[0][i * 10 + p * 2 + 1] = 0; }   // landmarks in a row, left→right
+
+        var faces = ScrfdDecoder.Decode(scores, boxes, kps, 640, scale: 0.5f, originalWidth: 1280, originalHeight: 1280);
+
+        var f = Assert.Single(faces);
+        Assert.Equal(0.9f, f.Confidence, 3);
+        // centre (80,40) in model px = (160,80) in the original; half-size 16px → 32px original = 0.025 of 1280.
+        Assert.Equal((160 - 32) / 1280f, f.Bounds.X, 3);
+        Assert.Equal((80 - 32) / 1280f, f.Bounds.Y, 3);
+        Assert.Equal(64 / 1280f, f.Bounds.Width, 3);
+        Assert.True(f.Landmarks!.LeftEye.X < f.Landmarks.RightEye.X);
+        Assert.True(f.Landmarks.MouthLeft.X < f.Landmarks.MouthRight.X);
+    }
+
+    [Fact]
+    public void Overlapping_detections_collapse_to_the_best_one()
+    {
+        float[][] Empty(int per) => ScrfdDecoder.Strides.Select(s => new float[(640 / s) * (640 / s) * ScrfdDecoder.AnchorsPerCell * per]).ToArray();
+        var scores = Empty(1); var boxes = Empty(4); var kps = Empty(10);
+        foreach (var (idx, sc) in new[] { (0, 0.95f), (1, 0.7f) })   // two anchors in the same cell → identical boxes
+        {
+            scores[0][idx] = sc;
+            for (var d = 0; d < 4; d++) boxes[0][idx * 4 + d] = 3;
+        }
+        var faces = ScrfdDecoder.Decode(scores, boxes, kps, 640, 1f, 640, 640);
+        Assert.Single(faces);
+        Assert.Equal(0.95f, faces[0].Confidence, 3);
+    }
+}
+
+public class DeepMatchTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+    static int _slot;
+
+    /// <summary>Each face gets its own box (like real, different photos) unless <paramref name="x"/> is given.</summary>
+    static async Task<Guid> AddFace(Harness h, string photo, float[] emb, Guid? person, bool confirmed, float? x = null)
+    {
+        var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, X = x ?? (Interlocked.Increment(ref _slot) % 13) * 0.07f, Y = 0.3f, Width = .2f, Height = .2f, QualityScore = 1, CreatedAt = DateTime.UtcNow,
+            Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion };
+        await h.Faces.AddAsync([f]);
+        if (person is { } pid)
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, Confidence = 0.6f,
+                State = (int)(confirmed ? FaceAssignmentState.UserConfirmed : FaceAssignmentState.AutomaticMatch) });
+        return f.Id;
+    }
+
+    static async Task<Guid> Person(Harness h, string? name)
+    {
+        var id = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = id, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        return id;
+    }
+
+    [Fact]
+    public async Task Naming_OneCopyOfAPicture_SuggestsTheNameOnTheOtherCopy()
+    {
+        var h = new Harness(["copy1", "copy2", "elsewhere"]);
+        var proc = new FaceProcessingService(new FakeDetector(), new FakePreprocessor(), h.Embedder, h.Options);
+        var tagging = new TaggingService(h.Photos, h.Faces, h.Persons, proc, h.People, h.Thumbs, h.Embedder);
+        var a = await AddFace(h, "copy1", Unit(1, 0.2f), null, false, x: 0.4f);
+        var b = await AddFace(h, "copy2", Unit(1, 0.2f), null, false, x: 0.4f);
+        var other = await AddFace(h, "elsewhere", Unit(1, 0.2f), null, false, x: 0.1f);
+        await tagging.TagFaceAsync(a, "TJ");
+        var link = await h.Persons.GetActiveLinkForFaceAsync(b);
+        Assert.NotNull(link);
+        Assert.False(link!.IsConfirmed);
+        Assert.Null(await h.Persons.GetActiveLinkForFaceAsync(other));   // a different photo is not offered automatically
+    }
+
+    [Fact]
+    public async Task PrimaryFace_IsKept_UntilThatFaceLeavesThePerson()
+    {
+        var h = new Harness(["a", "b"]);
+        var p = await Person(h, "Ann");
+        var f1 = await AddFace(h, "a", Unit(1, 0.1f), p, true);
+        var f2 = await AddFace(h, "b", Unit(1, 0.2f), p, true);
+        await h.People.SetPrimaryFaceAsync(p, f2);
+        await h.People.RefreshRepresentativeAsync(p);
+        Assert.Equal(f2, (await h.Persons.GetAsync(p))!.RepresentativeFaceId);
+        await h.Persons.DeleteLinkAsync(p, f2);
+        await h.People.RefreshRepresentativeAsync(p);
+        var after = await h.Persons.GetAsync(p);
+        Assert.Equal(f1, after!.RepresentativeFaceId);
+        Assert.Null(after.PrimaryFaceId);
+    }
+
+    static DeepMatchService Svc(Harness h) => new(h.Persons, h.Faces, h.Embedder, h.Options);
+
+    [Fact] public async Task WhoIsThis_RanksNamedPeopleByCloseness_AndLeavesOutFarOnes()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann"); var bob = await Person(h, "Bob"); var cat = await Person(h, "Cat");
+        await AddFace(h, "old1", Unit(1, 0.1f), ann, true);
+        await AddFace(h, "old2", Unit(1, 0.7f), bob, true);
+        await AddFace(h, "old3", Unit(0, 0, 0, 1), cat, true);
+        var q = await AddFace(h, "new", Unit(1, 0), null, false);
+
+        var c = await Svc(h).WhoIsThisAsync(q);
+        Assert.Equal("Ann", c[0].Name);
+        Assert.Equal("Bob", c[1].Name);
+        Assert.DoesNotContain(c, x => x.Name == "Cat");
+        Assert.True(c[0].Score > c[1].Score);
+    }
+
+    [Fact] public async Task WhoIsThis_LeavesOutPeopleAlreadyConfirmedInThisPhoto()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann"); var bob = await Person(h, "Bob");
+        await AddFace(h, "old1", Unit(1, 0.05f), ann, true);
+        await AddFace(h, "old2", Unit(1, 0.1f), bob, true);
+        await AddFace(h, "new", Unit(1, 0.02f), ann, true);
+        var open = await AddFace(h, "new", Unit(1, 0), null, false);
+        Assert.Equal(["Bob"], (await Svc(h).WhoIsThisAsync(open)).Select(c => c.Name).ToArray());
+    }
+
+    [Fact] public async Task Scan_FindsUnmarkedLookalikesInOtherPhotos_BestFirst()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann");
+        await AddFace(h, "known", Unit(1, 0.05f), ann, true);
+        var q = await AddFace(h, "new", Unit(1, 0), null, false);
+        var near = await AddFace(h, "other1", Unit(1, 0.1f), null, false);
+        var nearer = await AddFace(h, "other2", Unit(1, 0.03f), null, false);
+        await AddFace(h, "other3", Unit(0, 0, 1), null, false);                      // unrelated
+        await AddFace(h, "other4", Unit(1, 0.02f), ann, true);                       // confirmed as Ann: settled
+        await AddFace(h, "new", Unit(1, 0.01f), null, false);                        // same photo: can't be the same person
+
+        var m = await Svc(h).ScanUnmarkedAsync(q, ann);
+        Assert.Equal([nearer, near], m.Select(x => x.FaceId).ToArray());
+    }
+
+    [Fact] public async Task Scan_SkipsFacesAlreadyNamedAsSomeoneElse_AndFacesTheUserRejected()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann"); var bob = await Person(h, "Bob");
+        await AddFace(h, "known", Unit(1, 0.05f), ann, true);
+        var q = await AddFace(h, "new", Unit(1, 0), null, false);
+        await AddFace(h, "o1", Unit(1, 0.02f), bob, false);                          // suggested as Bob: not "unmarked"
+        var rejected = await AddFace(h, "o2", Unit(1, 0.02f), null, false);
+        await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(ann, rejected), PersonId = ann, FaceId = rejected, State = (int)FaceAssignmentState.UserRejected });
+        var ok = await AddFace(h, "o3", Unit(1, 0.04f), null, false);
+        Assert.Equal([ok], (await Svc(h).ScanUnmarkedAsync(q, ann)).Select(x => x.FaceId).ToArray());
+    }
+
+    [Fact] public async Task CopiesOfTheSamePicture_AreNotOfferedAsLookalikes()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann");
+        await AddFace(h, "known", Unit(1, 0.05f), ann, true);
+        var q = await AddFace(h, "new", Unit(1, 0), null, false, x: 0.5f);
+        await AddFace(h, "new-copy", Unit(1, 0), null, false, x: 0.5f);              // same picture imported twice (same box, same face)
+        await AddFace(h, "new-copy", Unit(1, 0.9f), null, false, x: 0.1f);           // ...and the other faces in that copy go too
+        var real = await AddFace(h, "elsewhere", Unit(1, 0.05f), null, false, x: 0.2f);
+        Assert.Equal([real], (await Svc(h).ScanUnmarkedAsync(q, ann)).Select(x => x.FaceId).ToArray());
+    }
+
+    [Fact] public async Task ListFaces_AreTheOnesAlreadyGroupedWithThePerson_NotConfirmed()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann");
+        await AddFace(h, "known", Unit(1, 0.05f), ann, true);
+        var q = await AddFace(h, "new", Unit(1, 0), null, false);
+        var pending = await AddFace(h, "p1", Unit(1, 0.2f), ann, false);             // auto-matched to Ann, not confirmed
+        await AddFace(h, "p2", Unit(1, 0.1f), ann, true);                            // confirmed: settled
+        await AddFace(h, "p3", Unit(1, 0.1f), null, false);                          // unmarked: belongs to the scan, not the list
+        var list = await Svc(h).GetListFacesAsync(q, ann);
+        Assert.Equal([pending], list.Select(x => x.FaceId).ToArray());
+    }
+
+    [Fact] public async Task ListFaces_IncludeTheFacesOwnGroup_WhenNoPersonIsPicked()
+    {
+        using var h = new Harness([]);
+        var cluster = await Person(h, null);                                         // an unnamed group this face belongs to
+        var q = await AddFace(h, "new", Unit(1, 0), cluster, false);
+        var mate = await AddFace(h, "p1", Unit(1, 0.1f), cluster, false);
+        Assert.Equal([mate], (await Svc(h).GetListFacesAsync(q, null)).Select(x => x.FaceId).ToArray());
+    }
+
+    [Fact] public async Task CountMore_AddsListAndScan()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann");
+        var q = await AddFace(h, "new", Unit(1, 0), ann, true);
+        await AddFace(h, "p1", Unit(1, 0.05f), ann, false);
+        await AddFace(h, "p2", Unit(1, 0.08f), null, false);
+        await AddFace(h, "p3", Unit(0, 0, 1), null, false);
+        Assert.Equal(2, await Svc(h).CountMoreAsync(q, ann));
+    }
+
+    [Fact] public async Task QuickConfirm_GroupsPendingMatchesByPerson_SkipsOnesWhereThePersonIsAlreadyInThatPhoto()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann"); var bob = await Person(h, "Bob");
+        await AddFace(h, "a", Unit(1), ann, true);                                   // Ann confirmed in photo a
+        await AddFace(h, "a", Unit(0, 1), ann, false);                               // a second "Ann" in the same photo: can't be
+        var ok1 = await AddFace(h, "b", Unit(1, 0.1f), ann, false);
+        var ok2 = await AddFace(h, "c", Unit(1, 0.2f), ann, false);
+        var bobFace = await AddFace(h, "d", Unit(0, 0, 1), bob, false);
+        var groups = await new QuickConfirmService(h.Persons).GetPendingAsync();
+        Assert.Equal(2, groups.Count);
+        Assert.Equal([ok1, ok2], groups.Single(g => g.Name == "Ann").Faces.Select(f => f.FaceId).OrderBy(x => x == ok1 ? 0 : 1).ToArray());
+        Assert.Equal([bobFace], groups.Single(g => g.Name == "Bob").Faces.Select(f => f.FaceId).ToArray());
+        Assert.Equal(3, await new QuickConfirmService(h.Persons).CountAsync());
+    }
+
+    [Fact] public async Task PhotoResolution_CountsConfirmedFacesOnly()
+    {
+        using var h = new Harness([]);
+        var ann = await Person(h, "Ann");
+        await AddFace(h, "p", Unit(1), ann, true);
+        await AddFace(h, "p", Unit(0, 1), ann, false);
+        await AddFace(h, "p", Unit(0, 0, 1), null, false);
+        var r = (await h.Photos.GetResolutionAsync())["p"];
+        Assert.Equal(3, r.Total);
+        Assert.Equal(1, r.Resolved);
+    }
+
+    [Fact] public void MatchScale_IsMonotonic_AndAnchoredOnTheThresholds()
+    {
+        Assert.Equal(0, MatchScale.ToPercent(0.1f));
+        Assert.Equal(50, MatchScale.ToPercent(0.42f));
+        Assert.Equal(80, MatchScale.ToPercent(0.55f));
+        Assert.Equal(100, MatchScale.ToPercent(0.9f));
+        var last = -1;
+        for (var c = 0f; c <= 1f; c += 0.01f) { var p = MatchScale.ToPercent(c); Assert.True(p >= last); last = p; }
+    }
+}

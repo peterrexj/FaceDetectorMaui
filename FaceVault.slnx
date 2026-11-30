@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FaceVault.App/FaceVault.App.csproj" />
+    <Project Path="src/FaceVault.Core/FaceVault.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FaceVault.Core.Tests/FaceVault.Core.Tests.csproj" />
+  </Folder>
+</Solution>

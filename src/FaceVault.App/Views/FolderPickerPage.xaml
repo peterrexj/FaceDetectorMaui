@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.FolderPickerPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:FolderPickerViewModel"
+    Title="Choose folders">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="10">
+        <Border Style="{StaticResource CardStyle}" Padding="14,10" IsVisible="{Binding HasFolders}">
+            <Grid ColumnDefinitions="*,Auto">
+                <VerticalStackLayout VerticalOptions="Center">
+                    <Label Text="All folders" FontFamily="LatoBold" FontSize="16" />
+                    <Label Text="{Binding Summary}" Style="{StaticResource MutedLabel}" FontSize="13" />
+                </VerticalStackLayout>
+                <Switch Grid.Column="1" IsToggled="{Binding AllSelected}" VerticalOptions="Center" AutomationId="FoldersAllSwitch" />
+            </Grid>
+        </Border>
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Folders}" IsVisible="{Binding HasFolders}" SelectionMode="None" AutomationId="FolderList">
+            <CollectionView.ItemsLayout><LinearItemsLayout Orientation="Vertical" ItemSpacing="8" /></CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:FolderItem">
+                    <Border Style="{StaticResource CardStyle}" Padding="14,10">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:FolderPickerViewModel}}, Path=ToggleCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout VerticalOptions="Center">
+                                <Label Text="{Binding Name}" FontFamily="LatoBold" FontSize="16" />
+                                <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="13" />
+                            </VerticalStackLayout>
+                            <CheckBox Grid.Column="1" IsChecked="{Binding IsSelected}" VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <VerticalStackLayout Grid.Row="1" Spacing="10" IsVisible="{Binding EmptyNote, Converter={StaticResource StringToBool}}" VerticalOptions="Start">
+            <Label Text="{Binding EmptyNote}" Style="{StaticResource MutedLabel}" FontSize="14" />
+            <Button Text="Allow access to all photos" Command="{Binding AllowAllPhotosCommand}" />
+        </VerticalStackLayout>
+        <ActivityIndicator Grid.Row="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" VerticalOptions="Start" HorizontalOptions="Center" />
+
+        <Button Grid.Row="2" Text="{Binding SaveText}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" IsVisible="{Binding HasFolders}" AutomationId="FoldersSaveButton" />
+    </Grid>
+</ContentPage>
