@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FaceVault.Core.Data;
 using FaceVault.Core.Data.Repositories;
+using FaceVault.App.Services;
 using FaceVault.Core.Interfaces;
 
 namespace FaceVault.App.ViewModels;
@@ -11,6 +12,7 @@ public sealed partial class FolderItem(string id, string name, int count, bool s
 {
     public string Id { get; } = id;
     public string Name { get; } = name;
+    public bool CanRemove { get; init; }
     public string CountText { get; } = count == 1 ? "1 photo" : $"{count:N0} photos";
     [ObservableProperty] private bool isSelected = selected;
 }
@@ -27,6 +29,35 @@ public sealed partial class FolderPickerViewModel(IPhotoLibrary library, Setting
     [ObservableProperty] private string summary = "";
     [ObservableProperty] private bool allSelected;
     private bool _syncing;
+
+    public bool IsWindows => DeviceInfo.Platform == DevicePlatform.WinUI;
+    public bool IsPhone => !IsWindows;
+
+    /// <summary>Windows: choose another folder on disk to scan.</summary>
+    [RelayCommand]
+    private async Task AddFolderAsync()
+    {
+#if WINDOWS
+        var result = await CommunityToolkit.Maui.Storage.FolderPicker.Default.PickAsync();
+        if (!result.IsSuccessful) return;
+        PlatformPhotoLibrary.AddFolder(result.Folder.Path);
+        await settings.SetAsync(SettingKeys.ScanFolders, "");   // new folder is scanned along with the rest
+        await LoadAsync();
+#else
+        await Task.CompletedTask;
+#endif
+    }
+
+    [RelayCommand]
+    private async Task RemoveFolderAsync(FolderItem item)
+    {
+#if WINDOWS
+        PlatformPhotoLibrary.RemoveFolder(item.Id);
+        await LoadAsync();
+#else
+        await Task.CompletedTask;
+#endif
+    }
 
     [RelayCommand] private void AllowAllPhotos() => AppInfo.Current.ShowSettingsUI();
 
@@ -49,12 +80,13 @@ public sealed partial class FolderPickerViewModel(IPhotoLibrary library, Setting
             var all = await library.GetFoldersAsync();
             foreach (var f in all)
             {
-                var item = new FolderItem(f.Id, f.Name, f.Count, saved.Count == 0 || saved.Contains(f.Id));   // nothing saved = everything
+                var item = new FolderItem(f.Id, f.Name, f.Count, saved.Count == 0 || saved.Contains(f.Id)) { CanRemove = IsWindows && f.Id != Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };   // nothing saved = everything
                 item.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FolderItem.IsSelected) && !_syncing) Update(); };
                 Folders.Add(item);
             }
             HasFolders = all.Count > 0;
-            EmptyNote = all.Count == 0
+            EmptyNote = all.Count == 0 && IsWindows ? "No folders found. Add a folder that has your photos."
+                : all.Count == 0
                 ? "No folders are visible. If you chose \"Select photos\" when Android asked, FaceVault can only see those photos. Allow access to all photos to choose folders."
                 : null;
         }

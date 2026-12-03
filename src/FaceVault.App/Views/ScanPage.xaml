@@ -46,7 +46,7 @@
                 </VerticalStackLayout>
             </Border>
 
-            <ctl:SectionCard Title="{Binding NextStepsTitle}" Subtitle="{Binding NextStepsDetail}" StripKey="FaceAppWarning" IsVisible="{Binding ShowNextSteps}" AutomationId="ScanNextSteps">
+            <ctl:SectionCard Title="{Binding NextStepsTitle}" Subtitle="{Binding NextStepsDetail}" HeroKey="FaceAppHeroPersonBrush" IsVisible="{Binding ShowNextSteps}" AutomationId="ScanNextSteps">
                 <VerticalStackLayout Spacing="8">
                     <Button Text="{Binding NameButtonText}" Command="{Binding NamePeopleCommand}" AutomationId="ScanNamePeopleButton" />
                     <Button Text="{Binding QuickConfirmText, StringFormat='{0} · Confirm'}" Command="{Binding QuickConfirmCommand}" IsVisible="{Binding HasQuickConfirm}" AutomationId="ScanQuickConfirmButton" />
@@ -54,7 +54,7 @@
                     <Button Text="{Binding UngroupedText}" Style="{StaticResource SecondaryButton}" Command="{Binding ViewUngroupedCommand}" IsVisible="{Binding HasUngrouped}" AutomationId="ScanViewUngroupedButton" />
                 </VerticalStackLayout>
             </ctl:SectionCard>
-            <Border Style="{StaticResource CardStyle}" Padding="14,10" IsVisible="{Binding HasFolders}" AutomationId="ScanFolderCard">
+            <Border Style="{StaticResource TileStyle}" Padding="14,10" IsVisible="{Binding ShowFolderCard}" AutomationId="ScanFolderCard">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <VerticalStackLayout VerticalOptions="Center" Spacing="1">
                         <Label Text="WHAT TO SCAN" Style="{StaticResource CapsLabel}" />
@@ -63,16 +63,16 @@
                     <Button Grid.Column="1" Text="Choose folders" Style="{StaticResource SecondaryButton}" HeightRequest="38" Padding="14,0" Command="{Binding ChooseFoldersCommand}" AutomationId="ScanChooseFoldersButton" />
                 </Grid>
             </Border>
-            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding PermissionNote, Converter={StaticResource StringToBool}}">
+            <Border Style="{StaticResource TileStyle}" IsVisible="{Binding ShowPermissionCard}">
                 <VerticalStackLayout Spacing="8">
                     <Label Text="{Binding PermissionNote}" TextColor="{DynamicResource FaceAppWarning}" FontSize="14" />
                     <Button Text="Allow access to all photos" Command="{Binding AllowAllPhotosCommand}" IsVisible="{Binding ShowAllowAll}" AutomationId="ScanAllowAllButton" />
                 </VerticalStackLayout>
             </Border>
-            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding ModelNote, Converter={StaticResource StringToBool}}">
+            <Border Style="{StaticResource TileStyle}" IsVisible="{Binding ShowModelCard}">
                 <Label Text="{Binding ModelNote}" TextColor="{DynamicResource FaceAppWarning}" FontSize="14" />
             </Border>
-            <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding HasSummary}" AutomationId="ScanSummaryCard">
+            <Border Style="{StaticResource TileStyle}" Padding="14,12" IsVisible="{Binding ShowSummaryCard}" AutomationId="ScanSummaryCard">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="{Binding SummaryTitle}" FontFamily="LatoBold" FontSize="16" />
                     <Label Text="{Binding SummaryLine}" Style="{StaticResource MutedLabel}" FontSize="14" />
@@ -81,7 +81,7 @@
                 </VerticalStackLayout>
             </Border>
 
-            <Label Style="{StaticResource MutedLabel}" FontSize="13" Margin="4,8"
+            <Label Style="{StaticResource MutedLabel}" FontSize="13" Margin="4,8" IsVisible="{Binding ShowHelp}"
                    Text="Scanning is incremental and resumable — if the app is closed, it continues where it left off. Keep the app open for the fastest scan; large libraries are best scanned while charging. Photos never leave your device." />
         </VerticalStackLayout>
     </ScrollView>

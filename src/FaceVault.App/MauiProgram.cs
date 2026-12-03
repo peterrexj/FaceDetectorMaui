@@ -56,7 +56,7 @@ public static class MauiProgram
         s.AddSingleton<PersonService>();
         s.AddSingleton<MergeSuggestionService>();
         s.AddSingleton<NamingService>();
-        s.AddSingleton<DeepMatchService>(); s.AddSingleton<QuickConfirmService>();
+        s.AddSingleton<DeepMatchService>(); s.AddSingleton<QuickConfirmService>(); s.AddSingleton<PersonMatchService>();
         s.AddSingleton<TaggingService>();
         s.AddSingleton<ScanCoordinator>();
 
@@ -73,6 +73,7 @@ public static class MauiProgram
         s.AddTransient<FolderPickerViewModel>(); s.AddTransient<FolderPickerPage>();
         s.AddTransient<QuickConfirmViewModel>(); s.AddTransient<QuickConfirmPage>();
         s.AddTransient<DeepMatchViewModel>(); s.AddTransient<DeepMatchPage>();
+        s.AddTransient<PersonMatchesViewModel>(); s.AddTransient<PersonMatchesPage>();
         s.AddTransient<UnsortedFacesViewModel>(); s.AddTransient<UnsortedFacesPage>();
 
 #if DEBUG

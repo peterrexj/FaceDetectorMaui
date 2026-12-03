@@ -52,9 +52,11 @@
                 </Grid>
             </VerticalStackLayout>
         </CollectionView.Header>
+        <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="170" MinSpan="2" MaxSpan="8" /></CollectionView.Behaviors>
         <CollectionView.ItemsLayout>
             <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
         </CollectionView.ItemsLayout>
+        <CollectionView.Footer><ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" Color="{DynamicResource FaceAppAccent}" HeightRequest="28" Margin="0,8" /></CollectionView.Footer>
         <CollectionView.EmptyView>
             <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" FontSize="14"
                    Text="{Binding EmptyText}" />
@@ -66,7 +68,8 @@
                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
                     </Border.GestureRecognizers>
                     <Grid>
-                        <Image Source="{Binding Thumbnail}" Aspect="AspectFit" />
+                        <Image Source="{Binding Thumbnail}" Aspect="AspectFit" InputTransparent="True" />
+                        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" WidthRequest="24" HorizontalOptions="Center" VerticalOptions="Center" />
                         <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" Margin="6" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}">
                             <Border.Triggers>
                                 <DataTrigger TargetType="Border" Binding="{Binding IsComplete}" Value="True">

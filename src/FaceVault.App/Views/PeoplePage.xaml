@@ -10,7 +10,7 @@
     x:DataType="vm:PeopleViewModel"
     Title="People">
     <Grid RowDefinitions="*,Auto" Padding="16,12,16,0">
-        <CollectionView ItemsSource="{Binding People}" SelectionMode="None">
+        <CollectionView ItemsSource="{Binding People}" SelectionMode="None" RemainingItemsThreshold="8" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
             <CollectionView.Header>
                 <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
                     <Grid ColumnDefinitions="*,Auto">
@@ -27,15 +27,19 @@
                                 <Label Text="{Binding PeopleCount}" FontFamily="LatoBold" FontSize="42" />
                                 <Label Text="people in your library" Style="{StaticResource MutedLabel}" FontSize="14" />
                             </VerticalStackLayout>
-                            <FlexLayout Wrap="Wrap" JustifyContent="Start">
-                                <ctl:Chip Text="{Binding NamedCount, StringFormat='{0} named'}" Margin="0,0,8,8" />
-                                <ctl:Chip Text="{Binding UnnamedCount, StringFormat='{0} to name'}" IsAccent="True" Margin="0,0,8,8" />
-                                <ctl:Chip Text="{Binding UngroupedCount, StringFormat='{0} faces not grouped'}" Margin="0,0,8,8" />
-                            </FlexLayout>
+                            <VerticalStackLayout Spacing="8">
+                                <HorizontalStackLayout Spacing="8">
+                                    <ctl:Chip Text="{Binding NamedCount, StringFormat='{0} named'}" />
+                                    <ctl:Chip Text="{Binding UnnamedCount, StringFormat='{0} to name'}" IsAccent="True" />
+                                </HorizontalStackLayout>
+                                <HorizontalStackLayout>
+                                    <ctl:Chip Text="{Binding UngroupedCount, StringFormat='{0} faces not grouped'}" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
 
-                    <ctl:SectionCard Title="Next steps" Subtitle="Quick ways to tidy your people" StripKey="FaceAppWarning" IsVisible="{Binding ShowNextSteps}" AutomationId="PeopleNextSteps">
+                    <ctl:SectionCard Title="Next steps" Subtitle="Quick ways to tidy your people" HeroKey="FaceAppHeroScanBrush" IsVisible="{Binding ShowNextSteps}" AutomationId="PeopleNextSteps">
                         <VerticalStackLayout Spacing="12">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding HasToName}" AutomationId="PeopleToNameCard">
                                 <VerticalStackLayout VerticalOptions="Center" Spacing="2">
@@ -67,9 +71,11 @@
                     </ctl:SectionCard>
                 </VerticalStackLayout>
             </CollectionView.Header>
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="150" MinSpan="2" MaxSpan="8" /></CollectionView.Behaviors>
             <CollectionView.ItemsLayout>
                 <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="12" VerticalItemSpacing="12" />
             </CollectionView.ItemsLayout>
+            <CollectionView.Footer><ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" Color="{DynamicResource FaceAppAccent}" HeightRequest="28" Margin="0,8" /></CollectionView.Footer>
             <CollectionView.EmptyView>
                 <VerticalStackLayout Spacing="8" Margin="0,40" HorizontalOptions="Center">
                     <Label Style="{StaticResource TitleLabel}" HorizontalTextAlignment="Center" Text="No people yet" />
@@ -79,7 +85,7 @@
             </CollectionView.EmptyView>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:PersonItem">
-                    <Border Style="{StaticResource CardStyle}" Padding="12">
+                    <Border Style="{StaticResource CardStyle}" Background="{DynamicResource FaceAppTileBrush}" Padding="12,14">
                         <Border.Triggers>
                             <DataTrigger TargetType="Border" Binding="{Binding IsChecked}" Value="True">
                                 <Setter Property="Stroke" Value="{DynamicResource FaceAppAccent}" />
@@ -90,8 +96,13 @@
                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PeopleViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
                         <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
-                            <Border StrokeShape="RoundRectangle 48" StrokeThickness="0" WidthRequest="96" HeightRequest="96" Background="{DynamicResource FaceAppSurface}">
-                                <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                            <Border StrokeShape="RoundRectangle 52" StrokeThickness="0" WidthRequest="104" HeightRequest="104" Padding="4" HorizontalOptions="Center" Background="{DynamicResource FaceAppRingBrush}">
+                                <Border StrokeShape="RoundRectangle 48" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}">
+                                    <Grid>
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                                        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" WidthRequest="24" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Grid>
+                                </Border>
                             </Border>
                             <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="16" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" />
                             <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />

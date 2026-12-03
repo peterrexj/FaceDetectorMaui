@@ -16,7 +16,7 @@ public sealed partial class NamingViewModel(
     private int _total, _named, _merged, _skipped;
     private List<string> _known = [];
 
-    public ObservableCollection<ImageSource> Samples { get; } = [];
+    public ObservableCollection<SampleFace> Samples { get; } = [];
     public ObservableCollection<string> Suggestions { get; } = [];
 
     [ObservableProperty] private string stepText = "";
@@ -71,7 +71,7 @@ public sealed partial class NamingViewModel(
             var fs = await faces.GetForPersonAsync(pid);
             var paths = fs.Select(f => thumbs.GetFaceThumbnailPath(f.Id)).Where(x => x != null).Take(5).Select(x => ImageSource.FromFile(x!)).ToList();
             Avatar = paths.FirstOrDefault();
-            foreach (var p in paths.Skip(1)) Samples.Add(p);
+            if (paths.Count > 1) for (var i = 0; i < paths.Count; i++) Samples.Add(new SampleFace(paths[i]) { IsSelected = i == 0 });
             var photos = fs.Select(f => f.PhotoId).Distinct().Count();
             Title = "Who is this?";
             Detail = photos == 1 ? "Appears in 1 photo" : $"Appears in {photos} photos";
@@ -129,6 +129,14 @@ public sealed partial class NamingViewModel(
     }
 
     [RelayCommand]
+    private void SelectSample(SampleFace? s)
+    {
+        if (s == null) return;
+        foreach (var x in Samples) x.IsSelected = ReferenceEquals(x, s);
+        Avatar = s.Source;
+    }
+
+    [RelayCommand]
     private async Task PickAsync(string name) { NameText = name; await SaveAsync(); }
 
     [RelayCommand]
@@ -163,4 +171,10 @@ public sealed partial class NamingViewModel(
         if (_skipped > 0) parts.Add($"Skipped {_skipped}");
         SummaryText = parts.Count == 0 ? "There's nobody left to name." : string.Join(" · ", parts);
     }
+}
+
+public sealed partial class SampleFace(ImageSource source) : ObservableObject
+{
+    public ImageSource Source { get; } = source;
+    [ObservableProperty] private bool isSelected;
 }

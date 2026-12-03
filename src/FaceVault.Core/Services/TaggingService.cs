@@ -133,7 +133,7 @@ public sealed class TaggingService(
 
     /// <summary>
     /// The same picture imported twice (two photo ids) is the same person by definition, so a name given to one copy is offered on the other copies
-    /// straight away, as a suggested match you can confirm (it shows up under "Confirm matches"). Copies that already have a name are left alone.
+    /// straight away and already confirmed (no need to ask twice). Copies that already have a name are left alone.
     /// </summary>
     private async Task PropagateToDuplicatesAsync(Guid faceId, Guid personId)
     {
@@ -146,7 +146,7 @@ public sealed class TaggingService(
             await persons.SaveLinkAsync(new PersonFaceEntity
             {
                 Key = PersonFaceEntity.MakeKey(personId, other.Id), PersonId = personId, FaceId = other.Id,
-                Confidence = 1f, IsConfirmed = false, State = (int)FaceAssignmentState.AutomaticMatch
+                Confidence = 1f, IsConfirmed = true, State = (int)FaceAssignmentState.UserConfirmed
             });
         }
     }

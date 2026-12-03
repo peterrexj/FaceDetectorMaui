@@ -20,13 +20,21 @@
 
         <ScrollView Grid.Row="1" IsVisible="{Binding IsReviewing}">
             <VerticalStackLayout Spacing="14" HorizontalOptions="Fill">
-                <Border StrokeShape="RoundRectangle 90" StrokeThickness="0" WidthRequest="180" HeightRequest="180" HorizontalOptions="Center" Background="{DynamicResource FaceAppSurface}">
-                    <Image Source="{Binding Avatar}" Aspect="AspectFill" />
-                </Border>
-                <CollectionView ItemsSource="{Binding Samples}" HeightRequest="48" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
+                <Border Style="{StaticResource RingStyle}" StrokeShape="RoundRectangle 93" WidthRequest="186" HeightRequest="186" HorizontalOptions="Center"><Border StrokeShape="RoundRectangle 90" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}"><Image Source="{Binding Avatar}" Aspect="AspectFill" /></Border></Border>
+                <CollectionView ItemsSource="{Binding Samples}" HeightRequest="52" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
                     <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="ImageSource">
-                            <Border StrokeShape="RoundRectangle 24" StrokeThickness="0" WidthRequest="48" HeightRequest="48" Margin="0,0,6,0"><Image Source="{Binding .}" Aspect="AspectFill" /></Border>
+                        <DataTemplate x:DataType="vm:SampleFace">
+                            <Border StrokeShape="RoundRectangle 24" StrokeThickness="2" Stroke="Transparent" WidthRequest="48" HeightRequest="48" Margin="0,0,6,0">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="Stroke" Value="{DynamicResource FaceAppAccent}" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:NamingViewModel}}, Path=SelectSampleCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Image Source="{Binding Source}" Aspect="AspectFill" InputTransparent="True" />
+                            </Border>
                         </DataTemplate>
                     </CollectionView.ItemTemplate>
                 </CollectionView>

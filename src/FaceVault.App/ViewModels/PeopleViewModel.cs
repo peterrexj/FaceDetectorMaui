@@ -13,7 +13,10 @@ public sealed partial class PersonItem : ObservableObject
     public required string Title { get; init; }
     public bool IsNamed { get; init; }
     public string CountText { get; init; } = "";
-    public ImageSource? Thumbnail { get; init; }
+    public Guid? FaceId { get; init; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsLoading))] private ImageSource? thumbnail;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsLoading))] private bool failed;
+    public bool IsLoading => Thumbnail == null && !Failed;
     [ObservableProperty] private bool isChecked;
 }
 
@@ -24,7 +27,12 @@ public sealed partial class PeopleViewModel(
     [ObservableProperty] private string quickConfirmTitle = "";
     [RelayCommand] private Task QuickConfirmAsync() => Shell.Current.GoToAsync("quickconfirm");
     private CancellationTokenSource? _checkCts;
+    private const int PageSize = 48;
+    private List<PersonSummary> _all = [];
+    private bool _loadingMore;
+    private int _generation;
     public ObservableCollection<PersonItem> People { get; } = [];
+    [ObservableProperty] private bool isLoadingMore;
     [ObservableProperty] private bool isEmpty = true;
     [ObservableProperty] private bool mergeMode;
     [ObservableProperty] private string subtitle = "";
@@ -55,24 +63,15 @@ public sealed partial class PeopleViewModel(
 
     public async Task LoadAsync()
     {
-        var list = await persons.GetSummariesAsync();
-        People.Clear();
-        var unnamed = 0;
-        foreach (var s in list.Where(s => s.FaceCount > 0))
-        {
-            if (!s.IsNamed) unnamed++;
-            var tp = s.RepresentativeFaceId is { } fid ? thumbs.GetFaceThumbnailPath(fid) : null;
-            People.Add(new PersonItem
-            {
-                Id = s.Id, IsNamed = s.IsNamed, Title = s.IsNamed ? s.DisplayName! : $"Person {People.Count + 1}",
-                CountText = s.PhotoCount == 1 ? "1 photo" : $"{s.PhotoCount} photos",
-                Thumbnail = tp == null ? null : ImageSource.FromFile(tp)
-            });
-        }
+        var gen = ++_generation;
+        _all = (await persons.GetSummariesAsync()).Where(x => x.FaceCount > 0).ToList();
+        var unnamed = _all.Count(x => !x.IsNamed);
+        People.Clear(); _loadingMore = false;
+        await LoadMoreAsync();
         var ungrouped = await faces.CountUnassignedAsync();
         HasUngrouped = ungrouped > 0;
-        AvatarSources = People.Where(x => x.Thumbnail != null).Select(x => x.Thumbnail!).Take(6).ToList(); PeopleTotalInt = People.Count;
-        PeopleCount = People.Count.ToString("N0"); NamedCount = (People.Count - unnamed).ToString("N0"); ToNameCount = (unnamed + ungrouped).ToString("N0"); UnnamedCount = unnamed.ToString("N0"); UngroupedCount = ungrouped.ToString("N0");
+        PeopleTotalInt = _all.Count;
+        PeopleCount = _all.Count.ToString("N0"); NamedCount = (_all.Count - unnamed).ToString("N0"); ToNameCount = (unnamed + ungrouped).ToString("N0"); UnnamedCount = unnamed.ToString("N0"); UngroupedCount = ungrouped.ToString("N0");
         HasToName = unnamed > 0 || ungrouped > 0;
         var pending = await quick.CountAsync();
         HasQuickConfirm = pending > 0;
@@ -82,9 +81,52 @@ public sealed partial class PeopleViewModel(
                     : (ungrouped == 1 ? "1 face isn't grouped yet" : $"{ungrouped:N0} faces aren't grouped yet");
         ToNameDetail = "Name them one by one, or browse the ungrouped faces.";
         UngroupedText = ungrouped == 1 ? "1 face isn't grouped yet" : $"{ungrouped:N0} faces aren't grouped yet";
-        IsEmpty = People.Count == 0 && !HasUngrouped;
+        IsEmpty = _all.Count == 0 && !HasUngrouped;
         Subtitle = IsEmpty ? "Scan your library or tag a photo to meet your people" : unnamed > 0 ? "Name people so they're recognised in every photo" : "Everyone is named";
         _ = CheckForDuplicatesAsync();   // background; the banner reports progress
+    }
+
+    /// <summary>Next page of people: the cards appear at once, pictures fill in behind them.</summary>
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        if (_loadingMore || People.Count >= _all.Count) return;
+        _loadingMore = true; IsLoadingMore = true;
+        var gen = _generation;
+        try
+        {
+            var start = People.Count;
+            var batch = new List<PersonItem>();
+            for (var i = start; i < Math.Min(_all.Count, start + PageSize); i++)
+            {
+                var x = _all[i];
+                batch.Add(new PersonItem
+                {
+                    Id = x.Id, IsNamed = x.IsNamed, FaceId = x.RepresentativeFaceId,
+                    Title = x.IsNamed ? x.DisplayName! : $"Person {i + 1}",
+                    CountText = x.PhotoCount == 1 ? "1 photo" : $"{x.PhotoCount} photos"
+                });
+            }
+            if (gen != _generation) return;
+            foreach (var b in batch) People.Add(b);
+            _ = FillAsync(batch, gen, first: start == 0);
+        }
+        finally { _loadingMore = false; IsLoadingMore = false; }
+    }
+
+    private async Task FillAsync(List<PersonItem> batch, int gen, bool first)
+    {
+        var n = 0;
+        foreach (var item in batch)
+        {
+            if (gen != _generation) return;
+            var fid = item.FaceId;
+            var tp = fid is { } f ? await Task.Run(() => thumbs.GetFaceThumbnailPath(f)) : null;
+            if (tp == null) item.Failed = true; else item.Thumbnail = ImageSource.FromFile(tp);
+            if (++n % 8 == 0) await Task.Yield();
+        }
+        if (first && gen == _generation)
+            AvatarSources = People.Where(x => x.Thumbnail != null).Select(x => x.Thumbnail!).Take(6).ToList();
     }
 
     /// <summary>Looks for people who may be the same person and says how many it found.</summary>
@@ -92,9 +134,9 @@ public sealed partial class PeopleViewModel(
     {
         _checkCts?.Cancel();
         var cts = _checkCts = new CancellationTokenSource();
-        if (People.Count < 2) { IsChecking = false; HasSuggestions = false; return; }
+        if (_all.Count < 2) { IsChecking = false; HasSuggestions = false; return; }
         IsChecking = true; HasSuggestions = false; CheckProgress = 0;
-        BannerTitle = "Checking for duplicates…"; BannerDetail = $"0 of {People.Count} people";
+        BannerTitle = "Checking for duplicates…"; BannerDetail = $"0 of {_all.Count} people";
         var progress = new Progress<(int Done, int Total)>(p =>
         {
             if (cts.IsCancellationRequested) return;

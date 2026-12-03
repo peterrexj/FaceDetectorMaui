@@ -26,7 +26,9 @@ public sealed partial class PhotoItem : ObservableObject
                  : ResolvedCount > 0 ? $"{faces} · {ResolvedCount} named" : faces;
         }
     }
-    [ObservableProperty] private ImageSource? thumbnail;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsLoading))] private ImageSource? thumbnail;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsLoading))] private bool failed;
+    public bool IsLoading => Thumbnail == null && !Failed;
 }
 
 public sealed partial class PhotosViewModel(
@@ -46,7 +48,8 @@ public sealed partial class PhotosViewModel(
     [ObservableProperty] private string heroLine = "";
     [ObservableProperty] private string subtitle = "";
 
-    private const int PageSize = 90;
+    private const int PageSize = 45;
+    [ObservableProperty] private bool isLoadingMore;
     /// <summary>Only photos that still have faces to name; fully tagged ones are hidden.</summary>
     [ObservableProperty] private bool onlyNeedingTags = Preferences.Default.Get("photos_only_needing_tags", false);
     [ObservableProperty] private string emptyText = "Photos you tag or scan will appear here.";
@@ -90,8 +93,10 @@ public sealed partial class PhotosViewModel(
         NamedCount = sums.Count(x => x.IsNamed).ToString("N0"); PeopleTotal = sums.Count.ToString("N0");
         Subtitle = withFaces == 0 ? "Tag a photo or scan your library to get started" : "Photos where faces were found";
         HeroLine = $"faces found · {PhotoCount} photos · {NamedCount} named";
-        await FillThumbnailsAsync();
-        Cover1 = Items.ElementAtOrDefault(0)?.Thumbnail; Cover2 = Items.ElementAtOrDefault(1)?.Thumbnail; Cover3 = Items.ElementAtOrDefault(2)?.Thumbnail;
+        _ = FillThumbnailsAsync().ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() =>
+        {
+            Cover1 = Items.ElementAtOrDefault(0)?.Thumbnail; Cover2 = Items.ElementAtOrDefault(1)?.Thumbnail; Cover3 = Items.ElementAtOrDefault(2)?.Thumbnail;
+        }));
     }
 
     private static PhotoItem Make(Core.Data.Entities.PhotoEntity p, Dictionary<string, PhotoResolution> resolution)
@@ -105,16 +110,16 @@ public sealed partial class PhotosViewModel(
     private async Task LoadMoreAsync()
     {
         if (_allLoaded || _loadingMore) return;
-        _loadingMore = true;
+        _loadingMore = true; IsLoadingMore = true;
         try
         {
             var list = await photos.GetPhotosWithFacesAsync(PageSize, Items.Count, OnlyNeedingTags);
             _allLoaded = list.Count < PageSize;
             var resolution = await photos.GetResolutionAsync();
             foreach (var p in list) Items.Add(Make(p, resolution));
-            await FillThumbnailsAsync();
+            _ = FillThumbnailsAsync();
         }
-        finally { _loadingMore = false; }
+        finally { _loadingMore = false; IsLoadingMore = false; }
     }
 
     /// <summary>Thumbnails for items that don't have one yet (cached on disk; new ones are made one at a time).</summary>
@@ -127,7 +132,7 @@ public sealed partial class PhotosViewModel(
         {
             if (cts.IsCancellationRequested) return;
             var path = await images.GetThumbnailPathAsync(item.PhotoId);
-            if (path != null) item.Thumbnail = ImageSource.FromFile(path);
+            if (path != null) item.Thumbnail = ImageSource.FromFile(path); else item.Failed = true;
             if (++n % 12 == 0) await Task.Yield();
         }
     }

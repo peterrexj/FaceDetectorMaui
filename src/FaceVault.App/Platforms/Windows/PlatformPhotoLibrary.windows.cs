@@ -18,19 +18,44 @@ public sealed partial class PlatformPhotoLibrary
         var list = new List<string>();
         var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         if (!string.IsNullOrWhiteSpace(pictures)) list.Add(pictures);
+        list.AddRange(AddedFolders());
         var extra = Environment.GetEnvironmentVariable("FACEVAULT_PHOTO_DIRS");
         if (!string.IsNullOrWhiteSpace(extra)) list.AddRange(extra.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         return list.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    // No folder picker on this platform yet: the whole library is scanned.
-    public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PhotoFolder>>([]);
+    private const string AddedKey = "win_added_folders";
+
+    /// <summary>Folders the user added with "Add a folder" (on top of Pictures).</summary>
+    public static IReadOnlyList<string> AddedFolders()
+        => Preferences.Default.Get(AddedKey, "").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    public static void AddFolder(string path)
+    {
+        var list = AddedFolders().ToList();
+        if (!list.Contains(path, StringComparer.OrdinalIgnoreCase)) list.Add(path);
+        Preferences.Default.Set(AddedKey, string.Join('|', list));
+    }
+
+    public static void RemoveFolder(string path)
+        => Preferences.Default.Set(AddedKey, string.Join('|', AddedFolders().Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase))));
+
+    /// <summary>The folders photos are read from; the id is the full path. Only the top level is counted here to keep this quick; scanning goes through sub-folders.</summary>
+    public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct)
+        => Task.Run<IReadOnlyList<PhotoFolder>>(() => Folders().Select(f =>
+        {
+            var name = new DirectoryInfo(f).Name;
+            var count = 0;
+            try { count = Directory.EnumerateFiles(f, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Count(p => Extensions.Contains(Path.GetExtension(p))); } catch { }
+            return new PhotoFolder(f, name, count);
+        }).ToList(), ct);
 
     public partial async IAsyncEnumerable<DevicePhoto> GetPhotosAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.Hidden };
         var files = new List<FileInfo>();
-        foreach (var folder in Folders())
+        var chosen = FolderFilter is { Count: > 0 } sel ? Folders().Where(f => sel.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList() : Folders().ToList();
+        foreach (var folder in chosen)
             foreach (var path in Directory.EnumerateFiles(folder, "*", options))
             {
                 ct.ThrowIfCancellationRequested();

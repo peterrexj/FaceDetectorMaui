@@ -519,7 +519,7 @@ public class DeepMatchTests
         await tagging.TagFaceAsync(a, "TJ");
         var link = await h.Persons.GetActiveLinkForFaceAsync(b);
         Assert.NotNull(link);
-        Assert.False(link!.IsConfirmed);
+        Assert.True(link!.IsConfirmed);   // a copy of the same picture needs no second confirmation
         Assert.Null(await h.Persons.GetActiveLinkForFaceAsync(other));   // a different photo is not offered automatically
     }
 
@@ -652,11 +652,11 @@ public class DeepMatchTests
         var ok1 = await AddFace(h, "b", Unit(1, 0.1f), ann, false);
         var ok2 = await AddFace(h, "c", Unit(1, 0.2f), ann, false);
         var bobFace = await AddFace(h, "d", Unit(0, 0, 1), bob, false);
-        var groups = await new QuickConfirmService(h.Persons).GetPendingAsync();
+        var groups = await new QuickConfirmService(h.Persons, h.Faces).GetPendingAsync();
         Assert.Equal(2, groups.Count);
         Assert.Equal([ok1, ok2], groups.Single(g => g.Name == "Ann").Faces.Select(f => f.FaceId).OrderBy(x => x == ok1 ? 0 : 1).ToArray());
         Assert.Equal([bobFace], groups.Single(g => g.Name == "Bob").Faces.Select(f => f.FaceId).ToArray());
-        Assert.Equal(3, await new QuickConfirmService(h.Persons).CountAsync());
+        Assert.Equal(3, await new QuickConfirmService(h.Persons, h.Faces).CountAsync());
     }
 
     [Fact] public async Task PhotoResolution_CountsConfirmedFacesOnly()
@@ -679,5 +679,99 @@ public class DeepMatchTests
         Assert.Equal(100, MatchScale.ToPercent(0.9f));
         var last = -1;
         for (var c = 0f; c <= 1f; c += 0.01f) { var p = MatchScale.ToPercent(c); Assert.True(p >= last); last = p; }
+    }
+}
+
+public class PersonMatchTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+
+    static async Task<(Guid person, List<Guid> faces)> Add(Harness h, string? name, bool confirmed, params (string photo, float[] emb)[] items)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var ids = new List<Guid>();
+        foreach (var (photo, emb) in items)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, State = (int)(confirmed ? FaceAssignmentState.UserConfirmed : FaceAssignmentState.AutomaticMatch) });
+            ids.Add(f.Id);
+        }
+        return (pid, ids);
+    }
+
+    static PersonMatchService Svc(Harness h) => new(h.Faces, h.Persons, h.People, h.Embedder, h.Options);
+
+    [Fact] public async Task FindsLookAlikesAcrossGroups_OnePerPhoto_SkipsOthersAndRejected()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "Ann", true, ("a1", Unit(1)));
+        var (g2, g2f) = await Add(h, null, false, ("b1", Unit(1, 0.05f)), ("b1", Unit(1, 0.06f)));   // same photo twice: only the best is offered
+        var (_, other) = await Add(h, null, false, ("c1", Unit(0, 0, 1)));                         // someone else entirely
+        var (_, rej) = await Add(h, null, false, ("d1", Unit(1, 0.04f)));
+        await h.People.RejectFaceAsync(ann, rej[0]);
+        var found = await Svc(h).FindAsync(ann);
+        var m = Assert.Single(found);
+        Assert.Equal(g2, m.FromPersonId);
+        Assert.Equal("b1", m.PhotoId);
+        Assert.True(m.Percent >= PersonMatchService.StrongPercent);
+    }
+
+    [Fact] public async Task Accept_MovesFacesAsConfirmed_DropsEmptyUnnamedGroups_AndUndoRestores()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "Ann", true, ("a1", Unit(1)));
+        var (g2, g2f) = await Add(h, null, false, ("b1", Unit(1, 0.05f)));
+        var (g3, _) = await Add(h, null, false, ("c1", Unit(1, 0.07f)), ("c2", Unit(0, 0, 1)));   // keeps a face the user did not accept
+        var svc = Svc(h);
+        var found = await svc.FindAsync(ann);
+        Assert.Equal(2, found.Count);
+        var receipt = await svc.AcceptAsync(ann, found);
+
+        Assert.Null(await h.Persons.GetAsync(g2));                 // emptied + unnamed → gone
+        Assert.NotNull(await h.Persons.GetAsync(g3));              // still has a face → stays
+        Assert.All(await h.Persons.GetLinksAsync(ann), l => Assert.True(l.IsConfirmed));
+        Assert.Equal(3, (await h.Persons.GetLinksAsync(ann)).Count);
+        Assert.Empty(await svc.FindAsync(ann));                    // nothing left to offer
+
+        await svc.UndoAsync(receipt);
+        Assert.NotNull(await h.Persons.GetAsync(g2));
+        Assert.Single(await h.Persons.GetLinksAsync(ann));
+        Assert.Equal(g2, (await h.Persons.GetActiveLinkForFaceAsync(g2f[0]))!.PersonId);
+        Assert.Equal(2, (await svc.FindAsync(ann)).Count);
+    }
+
+    [Fact] public async Task OwnUnconfirmedGroupFaces_AreOffered_ConfirmedOnAccept_AndUndoRestoresThem()
+    {
+        using var h = new Harness([]);
+        var (ann, faces) = await Add(h, "Ann", false, ("a1", Unit(1)), ("a2", Unit(1, 0.05f)), ("a3", Unit(1, 0.08f)));
+        var svc = Svc(h);
+        var found = await svc.FindAsync(ann);
+        Assert.Equal(3, found.Count);
+        Assert.All(found, m => Assert.Equal(ann, m.FromPersonId));
+        var receipt = await svc.AcceptAsync(ann, found);
+        Assert.All(await h.Persons.GetLinksAsync(ann), l => Assert.True(l.IsConfirmed));
+        Assert.Empty(await svc.FindAsync(ann));
+        await svc.UndoAsync(receipt);
+        var links = await h.Persons.GetLinksAsync(ann);
+        Assert.Equal(3, links.Count);
+        Assert.All(links, l => Assert.False(l.IsConfirmed));
+    }
+
+    [Fact] public async Task Reject_HidesFacesFromFutureSearches()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "Ann", true, ("a1", Unit(1)));
+        await Add(h, null, false, ("b1", Unit(1, 0.05f)));
+        var svc = Svc(h);
+        var found = await svc.FindAsync(ann);
+        await svc.RejectAsync(ann, found.Select(f => f.FaceId));
+        Assert.Empty(await svc.FindAsync(ann));
+    }
+
+    [Fact] public void MatchScale_ToCosine_InvertsToPercent()
+    {
+        foreach (var p in new[] { 50, 65, 80, 90 }) Assert.Equal(p, MatchScale.ToPercent(MatchScale.ToCosine(p)));
     }
 }

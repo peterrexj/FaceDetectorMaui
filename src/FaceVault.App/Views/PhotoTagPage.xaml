@@ -31,14 +31,14 @@
 
         <!-- Photo with numbered face badges -->
         <Grid Grid.Row="1">
-            <Border Style="{StaticResource CardStyle}" Padding="0" StrokeShape="RoundRectangle 16">
+            <Border Style="{StaticResource TileStyle}" Padding="0" StrokeShape="RoundRectangle 16">
                 <Grid>
                     <Image Source="{Binding PhotoSource}" Aspect="AspectFit" />
                     <controls:FaceOverlay x:Name="Overlay" IsVisible="{Binding TagMode}" AutomationId="PhotoFaceOverlay" />
                 </Grid>
             </Border>
             <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HorizontalOptions="Center" VerticalOptions="Center" />
-            <Border IsVisible="{Binding Status, Converter={StaticResource StringToBool}}" Style="{StaticResource CardStyle}" Padding="12,8"
+            <Border IsVisible="{Binding Status, Converter={StaticResource StringToBool}}" Style="{StaticResource TileStyle}" Padding="12,8"
                     VerticalOptions="End" HorizontalOptions="Center" Margin="12" Opacity="0.95">
                 <Label Text="{Binding Status}" Style="{StaticResource MutedLabel}" FontSize="13" HorizontalTextAlignment="Center" />
             </Border>
@@ -46,7 +46,7 @@
 
         <!-- Face strip: one tile per face; tap to select, mirrors the badges on the photo -->
         <VerticalStackLayout Grid.Row="2" Spacing="6" IsVisible="{Binding ShowTagging}">
-            <Border Style="{StaticResource CardStyle}" IsVisible="{Binding ModelMissing}" Padding="10">
+            <Border Style="{StaticResource TileStyle}" IsVisible="{Binding ModelMissing}" Padding="10">
                 <Label Style="{StaticResource MutedLabel}" FontSize="12" TextColor="{DynamicResource FaceAppWarning}"
                        Text="Faces were found but couldn't be matched (recognition model unavailable, or faces too small/blurry). You can still name them." />
             </Border>
@@ -109,7 +109,7 @@
         </VerticalStackLayout>
 
         <!-- Naming panel for the selected face: part of the layout, never covers the photo or strip -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding ShowEditor}">
+        <Border Grid.Row="3" Style="{StaticResource TileStyle}" Padding="14,12" IsVisible="{Binding ShowEditor}">
             <VerticalStackLayout Spacing="10">
                 <!-- Magnified crop of the selected face, so tiny / distant faces are easy to recognise -->
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -122,7 +122,7 @@
                     <Button Grid.Column="2" Text="Deep match" Style="{StaticResource SecondaryButton}" FontSize="12" HeightRequest="34" Padding="12,0" VerticalOptions="Center"
                             Command="{Binding DeepMatchCommand}" AutomationId="PhotoDeepMatchButton" IsVisible="{Binding Selected.Confirmed, Converter={StaticResource InvertedBool}}" />
                 </Grid>
-                <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
+                <Border Style="{StaticResource TileStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
                     <Entry x:Name="NameEntry" Text="{Binding NameText}" Placeholder="Type a name" IsTextPredictionEnabled="False" IsSpellCheckEnabled="False" AutomationId="PhotoNameEntry" ReturnType="Done" ReturnCommand="{Binding SaveTagCommand}" />
                 </Border>
                 <Label Text="ALREADY NAMED - TAP TO PICK" Style="{StaticResource CapsLabel}" IsVisible="{Binding HasKnownNames}" />
@@ -152,7 +152,7 @@
         </Border>
 
         <!-- Everything resolved: no editor, just a calm confirmation. Tap any face above to change it. -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,16" IsVisible="{Binding ShowDone}" AutomationId="PhotoAllDoneCard">
+        <Border Grid.Row="3" Style="{StaticResource TileStyle}" Padding="14,16" IsVisible="{Binding ShowDone}" AutomationId="PhotoAllDoneCard">
             <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
                 <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="17" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppSuccess}" />
                 <Label Text="Tap a face to change its name." Style="{StaticResource MutedLabel}" FontSize="13" HorizontalTextAlignment="Center" />

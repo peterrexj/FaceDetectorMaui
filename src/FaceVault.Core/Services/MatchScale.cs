@@ -20,4 +20,17 @@ public static class MatchScale
         }
         return 100;
     }
+
+    /// <summary>Inverse of <see cref="ToPercent"/>: the raw cosine that displays as this percentage.</summary>
+    public static float ToCosine(int percent)
+    {
+        if (percent <= Points[0].Pct) return Points[0].Cos;
+        for (var i = 1; i < Points.Length; i++)
+        {
+            if (percent > Points[i].Pct) continue;
+            var (c0, p0) = Points[i - 1]; var (c1, p1) = Points[i];
+            return c0 + (percent - p0) / (p1 - p0) * (c1 - c0);
+        }
+        return Points[^1].Cos;
+    }
 }

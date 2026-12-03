@@ -12,7 +12,7 @@
     x:DataType="vm:FolderPickerViewModel"
     Title="Choose folders">
     <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="10">
-        <Border Style="{StaticResource CardStyle}" Padding="14,10" IsVisible="{Binding HasFolders}">
+        <Border Style="{StaticResource TileStyle}" Padding="14,10" IsVisible="{Binding HasFolders}">
             <Grid ColumnDefinitions="*,Auto">
                 <VerticalStackLayout VerticalOptions="Center">
                     <Label Text="All folders" FontFamily="LatoBold" FontSize="16" />
@@ -26,7 +26,7 @@
             <CollectionView.ItemsLayout><LinearItemsLayout Orientation="Vertical" ItemSpacing="8" /></CollectionView.ItemsLayout>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:FolderItem">
-                    <Border Style="{StaticResource CardStyle}" Padding="14,10">
+                    <Border Style="{StaticResource TileStyle}" Padding="14,10">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:FolderPickerViewModel}}, Path=ToggleCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
@@ -35,7 +35,11 @@
                                 <Label Text="{Binding Name}" FontFamily="LatoBold" FontSize="16" />
                                 <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="13" />
                             </VerticalStackLayout>
-                            <CheckBox Grid.Column="1" IsChecked="{Binding IsSelected}" VerticalOptions="Center" />
+                            <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                                <Button Text="Remove" Style="{StaticResource SecondaryButton}" HeightRequest="34" Padding="10,0" FontSize="12" IsVisible="{Binding CanRemove}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:FolderPickerViewModel}}, Path=RemoveFolderCommand}" CommandParameter="{Binding .}" />
+                                <CheckBox IsChecked="{Binding IsSelected}" VerticalOptions="Center" />
+                            </HorizontalStackLayout>
                         </Grid>
                     </Border>
                 </DataTemplate>
@@ -43,10 +47,13 @@
         </CollectionView>
         <VerticalStackLayout Grid.Row="1" Spacing="10" IsVisible="{Binding EmptyNote, Converter={StaticResource StringToBool}}" VerticalOptions="Start">
             <Label Text="{Binding EmptyNote}" Style="{StaticResource MutedLabel}" FontSize="14" />
-            <Button Text="Allow access to all photos" Command="{Binding AllowAllPhotosCommand}" />
+            <Button Text="Allow access to all photos" Command="{Binding AllowAllPhotosCommand}" IsVisible="{Binding IsPhone}" />
         </VerticalStackLayout>
         <ActivityIndicator Grid.Row="1" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" VerticalOptions="Start" HorizontalOptions="Center" />
 
-        <Button Grid.Row="2" Text="{Binding SaveText}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" IsVisible="{Binding HasFolders}" AutomationId="FoldersSaveButton" />
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+        <Button Text="Add a folder…" Style="{StaticResource SecondaryButton}" Command="{Binding AddFolderCommand}" IsVisible="{Binding IsWindows}" AutomationId="FoldersAddButton" />
+        <Button Text="{Binding SaveText}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" IsVisible="{Binding HasFolders}" AutomationId="FoldersSaveButton" />
+        </VerticalStackLayout>
     </Grid>
 </ContentPage>

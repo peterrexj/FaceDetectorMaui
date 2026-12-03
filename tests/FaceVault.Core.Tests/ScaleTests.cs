@@ -57,7 +57,7 @@ public class ScaleTests(ITestOutputHelper output)
 
         long T(string name, Func<Task> a) { var sw = Stopwatch.StartNew(); a().GetAwaiter().GetResult(); output.WriteLine($"{name,-34} {sw.ElapsedMilliseconds,6} ms"); return sw.ElapsedMilliseconds; }
         var deep = new DeepMatchService(h.Persons, h.Faces, h.Embedder, h.Options);
-        var quick = new QuickConfirmService(h.Persons);
+        var quick = new QuickConfirmService(h.Persons, h.Faces);
         var merges = new MergeSuggestionService(h.Persons, h.Faces, h.Settings, h.Embedder, h.Options);
         var someFace = faces.First(f => links.All(l => l.FaceId != f.Id));
         var linkedFace = links.First(l => !l.IsConfirmed);

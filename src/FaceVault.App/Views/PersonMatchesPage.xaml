@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PersonMatchesPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:PersonMatchesViewModel"
+    Title="{Binding Title}">
+    <Grid RowDefinitions="Auto,*" Padding="16,8,16,0" RowSpacing="10">
+        <VerticalStackLayout Spacing="10">
+            <ctl:Segmented Items="{Binding TabLabels}" SelectedIndex="{Binding TabIndex, Mode=TwoWay}" AutomationId="MatchesTabs" />
+
+            <!-- result of the last bulk accept: undo + choose the main picture -->
+            <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding HasReceipt}" AutomationId="MatchesReceipt">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <Label Text="{Binding ReceiptText}" VerticalOptions="Center" />
+                        <Button Grid.Column="1" Text="Undo" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding UndoCommand}" AutomationId="MatchesUndoButton" />
+                        <Button Grid.Column="2" Text="Done" HeightRequest="36" Padding="14,0" Command="{Binding DismissReceiptCommand}" />
+                    </Grid>
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding HasPrimaryChoices}">
+                        <Label Text="Choose their main picture" Style="{StaticResource CapsLabel}" />
+                        <CollectionView ItemsSource="{Binding PrimaryChoices}" HeightRequest="72" SelectionMode="None" ItemsLayout="HorizontalList">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MatchFace">
+                                    <Border StrokeShape="RoundRectangle 36" StrokeThickness="0" WidthRequest="64" HeightRequest="64" Margin="0,0,8,0" Background="{DynamicResource FaceAppSurface}">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonMatchesViewModel}}, Path=PickPrimaryCommand}" CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+                        <Button Text="Keep current picture" Style="{StaticResource SecondaryButton}" HeightRequest="36" Command="{Binding KeepPrimaryCommand}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding ShowToConfirm}">
+                <Label Text="Accept everything at or above:" Style="{StaticResource MutedLabel}" FontSize="13" />
+                <ctl:Segmented Items="{Binding LevelLabels}" SelectedIndex="{Binding LevelIndex, Mode=TwoWay}" AutomationId="MatchesLevels" />
+                <Button Text="{Binding AcceptText}" Command="{Binding AcceptAllCommand}" IsEnabled="{Binding CanAccept}" AutomationId="MatchesAcceptAllButton" />
+            </VerticalStackLayout>
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding ShowPossible}">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                    <Button Text="{Binding SelectNearText}" Style="{StaticResource SecondaryButton}" HeightRequest="38" Padding="8,0" Command="{Binding SelectNearCommand}" />
+                    <Button Grid.Column="1" Text="Select all" Style="{StaticResource SecondaryButton}" HeightRequest="38" Padding="8,0" Command="{Binding SelectAllCommand}" />
+                    <Button Grid.Column="2" Text="Clear" Style="{StaticResource SecondaryButton}" HeightRequest="38" Padding="8,0" Command="{Binding ClearSelectionCommand}" />
+                </Grid>
+                <Label Text="{Binding SelectionText}" FontFamily="LatoBold" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding HasSelection}">
+                    <Button Text="{Binding AcceptSelectedText}" Command="{Binding AcceptSelectedCommand}" AutomationId="MatchesAcceptSelectedButton" />
+                    <Button Grid.Column="1" Text="Not this person" Style="{StaticResource DangerButton}" Command="{Binding RejectSelectedCommand}" AutomationId="MatchesRejectSelectedButton" />
+                </Grid>
+            </VerticalStackLayout>
+            <Label Text="{Binding Subtitle}" Style="{StaticResource MutedLabel}" FontSize="14" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" />
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None" AutomationId="MatchesGrid">
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="90" MinSpan="3" MaxSpan="16" /></CollectionView.Behaviors>
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="4" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.EmptyView>
+                <Label Text="{Binding EmptyText}" Style="{StaticResource MutedLabel}" HorizontalOptions="Center" HorizontalTextAlignment="Center" Margin="0,40" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:MatchFace">
+                    <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" HeightRequest="78" Background="{DynamicResource FaceAppSurface}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonMatchesViewModel}}, Path=TapCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Stroke" Value="{DynamicResource FaceAppSuccess}" />
+                                <Setter Property="StrokeThickness" Value="3" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Grid>
+                            <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                            <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="22" WidthRequest="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                            <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="6,2" Margin="4" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}" IsVisible="{Binding HasPercent}" InputTransparent="True">
+                                <Label Text="{Binding PercentText}" FontSize="11" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccentFg}" />
+                            </Border>
+                            <Border WidthRequest="24" HeightRequest="24" StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSuccess}" HorizontalOptions="End" VerticalOptions="Start" Margin="4" IsVisible="{Binding IsSelected}" InputTransparent="True">
+                                <Label Text="✓" FontSize="13" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <Border WidthRequest="26" HeightRequest="26" StrokeShape="RoundRectangle 13" StrokeThickness="0" BackgroundColor="#99000000" HorizontalOptions="End" VerticalOptions="End" Margin="4" IsVisible="{Binding CanSelect}">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonMatchesViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="↗" FontSize="14" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</ContentPage>

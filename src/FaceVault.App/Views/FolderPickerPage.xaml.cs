@@ -6,10 +6,24 @@ public partial class FolderPickerPage : ContentPage
 {
     private readonly FolderPickerViewModel _vm;
     public FolderPickerPage(FolderPickerViewModel vm) { InitializeComponent(); BindingContext = _vm = vm; }
-    protected override async void OnNavigatedTo(NavigatedToEventArgs args) { base.OnNavigatedTo(args); await _vm.LoadAsync(); }
-
-    // Coming back from the system settings page (after changing photo access) doesn't re-open this page, so reload when the app is brought forward.
-    protected override void OnAppearing() { base.OnAppearing(); if (Window != null) Window.Activated += OnActivated; }
-    protected override void OnDisappearing() { base.OnDisappearing(); if (Window != null) Window.Activated -= OnActivated; }
-    private async void OnActivated(object? sender, EventArgs e) => await _vm.LoadAsync();
+    // Coming back from the system settings page doesn't re-open this page, so reload whenever the app returns to the foreground
+    // (and a moment later: Android applies the new permission a beat after the app resumes).
+    private Window? _win;
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        _win = Window ?? Application.Current?.Windows.FirstOrDefault();
+        if (_win != null) { _win.Activated -= OnActivated; _win.Resumed -= OnActivated; _win.Activated += OnActivated; _win.Resumed += OnActivated; }
+        await _vm.LoadAsync();
+    }
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        if (_win != null) { _win.Activated -= OnActivated; _win.Resumed -= OnActivated; }
+    }
+    private async void OnActivated(object? sender, EventArgs e)
+    {
+        await MainThread.InvokeOnMainThreadAsync(() => _vm.LoadAsync());
+        if (!_vm.HasFolders) { await Task.Delay(1200); await MainThread.InvokeOnMainThreadAsync(() => _vm.LoadAsync()); }
+    }
 }

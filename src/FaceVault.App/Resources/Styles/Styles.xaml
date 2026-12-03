@@ -53,6 +53,14 @@
         <Setter Property="StrokeShape" Value="RoundRectangle 16" />
         <Setter Property="Padding" Value="16" />
     </Style>
+    <Style x:Key="TileStyle" TargetType="Border" BasedOn="{StaticResource CardStyle}">
+        <Setter Property="Background" Value="{DynamicResource FaceAppTileBrush}" />
+    </Style>
+    <Style x:Key="RingStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource FaceAppRingBrush}" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="Padding" Value="3" />
+    </Style>
     <Style x:Key="HeroStyle" TargetType="Border" BasedOn="{StaticResource CardStyle}">
         <Setter Property="Background" Value="{DynamicResource FaceAppHeroBrush}" />
         <Setter Property="Stroke" Value="{DynamicResource FaceAppHeroBorderBrush}" />
@@ -84,10 +92,10 @@
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource BaseButton}" />
     <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
-        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppButton2}" />
         <Setter Property="TextColor" Value="{DynamicResource FaceAppAccent}" />
-        <Setter Property="BorderColor" Value="{DynamicResource FaceAppBorder}" />
-        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="BorderColor" Value="{DynamicResource FaceAppButton2Border}" />
+        <Setter Property="BorderWidth" Value="1.5" />
     </Style>
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
         <Setter Property="BackgroundColor" Value="Transparent" />

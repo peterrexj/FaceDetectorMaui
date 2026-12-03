@@ -14,42 +14,17 @@ public sealed partial class ReviewFaceItem : ObservableObject
     public ImageSource? Thumbnail { get; init; }
 }
 
-/// <summary>One face linked to this person (all the faces merged into them).</summary>
-public sealed class PersonFaceItem
-{
-    public required Guid FaceId { get; init; }
-    public required string PhotoId { get; init; }
-    public ImageSource? Thumbnail { get; init; }
-    public bool Confirmed { get; init; }
-    /// <summary>This is the face shown as their main picture.</summary>
-    public bool IsPrimary { get; init; }
-    public string Star => IsPrimary ? "★" : "☆";
-}
-
 public sealed partial class PersonViewModel(
     PersonRepository persons, PhotoRepository photos, FaceRepository faces, PersonService personService,
-    PhotoImageService images, IPhotoThumbnailStore thumbs) : ObservableObject
+    PhotoImageService images, IPhotoThumbnailStore thumbs, PersonMatchService matches) : ObservableObject
 {
     public ObservableCollection<PhotoItem> Photos { get; } = [];
     public ObservableCollection<ReviewFaceItem> Review { get; } = [];
-    /// <summary>Every face stored for this person (shown when you tap the picture).</summary>
-    public ObservableCollection<PersonFaceItem> AllFaces { get; } = [];
-    [ObservableProperty] private bool showFaces;
-    [ObservableProperty] private string facesTitle = "";
-
-    /// <summary>The ☆ on a face: make it this person's main picture.</summary>
-    [RelayCommand]
-    private async Task SetPrimaryAsync(PersonFaceItem item)
-    {
-        await personService.SetPrimaryFaceAsync(PersonId, item.FaceId);
-        await LoadAsync(PersonId);
-    }
-
-    [RelayCommand] private void ToggleFaces() => ShowFaces = !ShowFaces;
 
     [RelayCommand]
-    private Task OpenFaceAsync(PersonFaceItem item)
-        => Shell.Current.GoToAsync("photo", new Dictionary<string, object> { ["photoId"] = item.PhotoId, ["faceId"] = item.FaceId.ToString() });
+    private Task OpenMatchesAsync() => Shell.Current.GoToAsync("matches", new Dictionary<string, object> { ["personId"] = PersonId.ToString() });
+
+    [ObservableProperty] private string matchesText = "Find & confirm all their faces";
     [ObservableProperty] private string title = "";
     [ObservableProperty] private string nameText = "";
     [ObservableProperty] private string countText = "";
@@ -95,13 +70,6 @@ public sealed partial class PersonViewModel(
         var personFaces = await faces.GetForPersonAsync(id);
         var confirmed = (await persons.GetLinksAsync(id)).Where(l => l.IsConfirmed).Select(l => l.FaceId).ToHashSet();
         var faceTotal = personFaces.Count;
-        AllFaces.Clear();
-        foreach (var f in personFaces.OrderByDescending(f => confirmed.Contains(f.Id)).ThenByDescending(f => f.QualityScore).Take(200))
-        {
-            var t = thumbs.GetFaceThumbnailPath(f.Id);
-            AllFaces.Add(new PersonFaceItem { FaceId = f.Id, PhotoId = f.PhotoId, Thumbnail = t == null ? null : ImageSource.FromFile(t), Confirmed = confirmed.Contains(f.Id), IsPrimary = f.Id == p.RepresentativeFaceId });
-        }
-        FacesTitle = faceTotal == 1 ? "1 FACE STORED FOR THEM" : $"{faceTotal:N0} FACES STORED FOR THEM" + (faceTotal > 200 ? " (first 200 shown)" : "");
         var facePerPhoto = personFaces.GroupBy(f => f.PhotoId).ToDictionary(g => g.Key, g => g.OrderByDescending(f => confirmed.Contains(f.Id)).First().Id);
         FaceValue = faceTotal.ToString("N0");
         HeroSub = (list.Count == 1 ? "photo" : "photos") + $" · {faceTotal:N0} {(faceTotal == 1 ? "face" : "faces")}";
@@ -115,6 +83,18 @@ public sealed partial class PersonViewModel(
         });
         _ = LoadThumbnailsAsync(cts.Token);   // thousands of photos: fill thumbnails in the background, top of the grid first
         await LoadReviewAsync();
+        _ = LoadWaitingAsync(id);
+    }
+
+    /// <summary>Count of strong matches waiting for this person (new scans add to it), shown on the button.</summary>
+    private async Task LoadWaitingAsync(Guid id)
+    {
+        try
+        {
+            var n = (await matches.FindAsync(id, PersonMatchService.StrongPercent)).Count;
+            if (id == PersonId) MatchesText = n == 0 ? "Find & confirm all their faces" : $"Find & confirm all their faces ({n:N0} waiting)";
+        }
+        catch { }
     }
 
     private async Task LoadReviewAsync()

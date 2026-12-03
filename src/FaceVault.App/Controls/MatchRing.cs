@@ -22,6 +22,8 @@ public sealed class MatchRing : Grid, IDrawable
         _ring.Drawable = this;
         _photo.SetDynamicResource(BackgroundProperty, "FaceAppSurface");
         _photo.Content = _image;
+        // GraphicsView swallows touches on Android, which would stop a tap on the ring reaching whatever wraps it.
+        _ring.InputTransparent = true; _photo.InputTransparent = true;
         Children.Add(_ring);
         Children.Add(_photo);
         SizeChanged += (_, _) => Relayout();

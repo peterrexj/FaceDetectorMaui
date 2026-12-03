@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
     Shell.TabBarIsVisible="False"
     Shell.BackgroundColor="{DynamicResource FaceAppBg}"
@@ -13,10 +14,12 @@
     Title="Not grouped yet">
     <Grid RowDefinitions="Auto,*" Padding="16,8,16,0" RowSpacing="10">
         <Label Text="{Binding Subtitle}" Style="{StaticResource MutedLabel}" FontSize="14" />
-        <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None">
+        <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="90" MinSpan="3" MaxSpan="16" /></CollectionView.Behaviors>
             <CollectionView.ItemsLayout>
                 <GridItemsLayout Orientation="Vertical" Span="4" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
             </CollectionView.ItemsLayout>
+            <CollectionView.Footer><ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" Color="{DynamicResource FaceAppAccent}" HeightRequest="28" Margin="0,8" /></CollectionView.Footer>
             <CollectionView.EmptyView>
                 <Label Text="Every face is grouped." Style="{StaticResource MutedLabel}" HorizontalOptions="Center" Margin="0,40" />
             </CollectionView.EmptyView>
@@ -26,7 +29,10 @@
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
-                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                        <Grid>
+                            <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                            <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="22" WidthRequest="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Grid>
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>

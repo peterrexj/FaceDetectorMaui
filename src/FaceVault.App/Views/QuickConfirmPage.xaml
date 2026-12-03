@@ -20,12 +20,10 @@
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="14" AutomationId="QuickConfirmGroups">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="vm:QuickConfirmGroupItem">
-                            <Border Style="{StaticResource CardStyle}" Padding="12">
+                            <Border Style="{StaticResource TileStyle}" Padding="12">
                                 <VerticalStackLayout Spacing="8">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                        <Border StrokeShape="RoundRectangle 24" StrokeThickness="0" WidthRequest="48" HeightRequest="48" Background="{DynamicResource FaceAppSurface}">
-                                            <Image Source="{Binding Avatar}" Aspect="AspectFill" />
-                                        </Border>
+                                        <Border Style="{StaticResource RingStyle}" StrokeShape="RoundRectangle 27" WidthRequest="54" HeightRequest="54" HorizontalOptions="Center"><Border StrokeShape="RoundRectangle 24" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}"><Image Source="{Binding Avatar}" Aspect="AspectFill" /></Border></Border>
                                         <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
                                             <Label Text="{Binding Name}" FontFamily="LatoBold" FontSize="17" />
                                             <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="13" />

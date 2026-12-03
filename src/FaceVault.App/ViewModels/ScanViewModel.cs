@@ -43,6 +43,24 @@ public sealed partial class ScanViewModel : ObservableObject
     [ObservableProperty] private bool isPaused;
     [ObservableProperty] private bool canStart = true;
     [ObservableProperty] private bool hasFailures;
+
+    // What is on screen depends on what the scan is doing: while it runs only the live progress and Pause/Stop are shown;
+    // everything that is about "the library at rest" (folders, summary, retry, permission, help) waits until it stops.
+    public bool ShowFolderCard => HasFolders && !IsRunning;
+    public bool ShowSummaryCard => HasSummary && !IsRunning;
+    public bool ShowPermissionCard => !string.IsNullOrEmpty(PermissionNote) && !IsRunning;
+    public bool ShowModelCard => !string.IsNullOrEmpty(ModelNote) && !IsRunning;
+    public bool ShowHelp => !IsRunning;
+    private void RaiseVisibility()
+    {
+        OnPropertyChanged(nameof(ShowFolderCard)); OnPropertyChanged(nameof(ShowSummaryCard)); OnPropertyChanged(nameof(ShowPermissionCard));
+        OnPropertyChanged(nameof(ShowModelCard)); OnPropertyChanged(nameof(ShowHelp));
+    }
+    partial void OnIsRunningChanged(bool value) => RaiseVisibility();
+    partial void OnHasFoldersChanged(bool value) => RaiseVisibility();
+    partial void OnHasSummaryChanged(bool value) => RaiseVisibility();
+    partial void OnPermissionNoteChanged(string? value) => RaiseVisibility();
+    partial void OnModelNoteChanged(string? value) => RaiseVisibility();
     // Summary of the library after a scan (information only; the retry button lives here too).
     [ObservableProperty] private bool hasSummary;
     [ObservableProperty] private string summaryTitle = "";
@@ -83,7 +101,7 @@ public sealed partial class ScanViewModel : ObservableObject
         var saved = (await _settings.GetAsync(SettingKeys.ScanFolders) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         _library.FolderFilter = saved.Length == 0 ? null : saved;
         var all = await _library.GetFoldersAsync();
-        HasFolders = all.Count > 0 || DeviceInfo.Platform == DevicePlatform.Android;   // on Android the row is always there, so the feature is easy to find
+        HasFolders = all.Count > 0 || DeviceInfo.Platform == DevicePlatform.Android || DeviceInfo.Platform == DevicePlatform.WinUI;   // on Android the row is always there, so the feature is easy to find
         FolderSummary = saved.Length == 0 ? "All photos"
             : string.Join(", ", all.Where(f => saved.Contains(f.Id)).Select(f => f.Name).DefaultIfEmpty($"{saved.Length} folders"));
     }
@@ -129,7 +147,14 @@ public sealed partial class ScanViewModel : ObservableObject
 
     private async Task UpdateSummaryAsync(int scanned, int total, int failed)
     {
-        HasSummary = total > 0;
+        HasSummary = total > 0 || HasFolders;
+        if (total == 0)
+        {
+            SummaryTitle = "No photos found";
+            SummaryLine = DeviceInfo.Platform == DevicePlatform.WinUI ? "FaceVault looked in your Pictures folder and the folders you added. Use Choose folders > Add a folder to point it at your photos."
+                : "Nothing to scan yet. Check that FaceVault is allowed to see your photos.";
+            FailureLine = ""; return;
+        }
         var faces = await _faces.CountAsync();
         var people = await _people.CountAsync();
         SummaryTitle = failed == 0 && scanned >= total ? "Everything is scanned" : "Scan summary";
@@ -205,7 +230,7 @@ public sealed partial class ScanViewModel : ObservableObject
                 ScanState.Failed => ("Scan stopped by an error — try again", "FaceAppDanger"),
                 _ => ("", "FaceAppSuccess")
             };
-            ShowResult = ResultText.Length > 0;
+            ShowResult = ResultText.Length > 0 && !(p.State == ScanState.Completed && p.PhotosProcessed == 0);   // "nothing new" is already said by the summary card
         }
         SpeedText = p.PhotosPerSecond > 0.05 && IsRunning ? $"{p.PhotosPerSecond:0.0} photos/sec" : "";
         CurrentFile = p.CurrentPhoto;
@@ -228,6 +253,7 @@ public sealed partial class ScanViewModel : ObservableObject
         var perm = await _library.RequestPermissionAsync();
         if (perm == PhotoPermissionResult.Denied) { await RefreshAsync(); return; }
         var mode = Enum.TryParse<ScanMode>(await _settings.GetAsync(SettingKeys.ScanMode), out var m) ? m : ScanMode.Balanced;
+        ShowResult = false; ShowNextSteps = false;
         _scanner.RetryFailed = false;
         _baseFaces = await _faces.CountAsync();
         _ = _scanner.StartAsync(mode);
@@ -237,6 +263,7 @@ public sealed partial class ScanViewModel : ObservableObject
     private async Task RetryFailedAsync()
     {
         if (_scanner.IsRunning) return;
+        ShowResult = false; ShowNextSteps = false;
         _scanner.RetryFailed = true;
         _baseFaces = await _faces.CountAsync();
         _ = _scanner.StartAsync();

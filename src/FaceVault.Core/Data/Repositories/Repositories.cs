@@ -227,12 +227,12 @@ public sealed class FaceRepository(FaceDatabase db)
     }
 
     /// <summary>Faces that aren't part of any person yet (no look-alike found), best quality first.</summary>
-    public async Task<List<FaceEntity>> GetUnassignedAsync(int limit = 300)
+    public async Task<List<FaceEntity>> GetUnassignedAsync(int limit = 300, int offset = 0)
     {
         var c = await db.GetAsync();
         return await c.QueryAsync<FaceEntity>(
-            "SELECT * FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?) ORDER BY QualityScore DESC LIMIT ?",
-            (int)FaceAssignmentState.UserRejected, limit);
+            "SELECT * FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?) ORDER BY QualityScore DESC, Id LIMIT ? OFFSET ?",
+            (int)FaceAssignmentState.UserRejected, limit, offset);
     }
 
     public async Task<List<FaceEntity>> GetForPersonAsync(Guid personId, bool includeRejected = false)
@@ -279,6 +279,23 @@ public sealed class PersonRepository(FaceDatabase db)
         var c = await db.GetAsync();
         await c.RunInTransactionAsync(t => { foreach (var l in links) t.InsertOrReplace(l); });
     }
+
+    /// <summary>Delete and add links in ONE transaction (bulk accept / undo must never leave a half-moved state).</summary>
+    public async Task ApplyLinkChangesAsync(IEnumerable<PersonFaceEntity> remove, IEnumerable<PersonFaceEntity> add)
+    {
+        var c = await db.GetAsync();
+        await c.RunInTransactionAsync(t =>
+        {
+            foreach (var l in remove) t.Delete<PersonFaceEntity>(l.Key);
+            foreach (var l in add) t.InsertOrReplace(l);
+        });
+    }
+
+    /// <summary>Who each face currently belongs to (live links only), so a search can tell "unassigned" from "in someone else's group".</summary>
+    public async Task<List<FaceOwnerRow>> GetLiveFaceOwnersAsync()
+        => await (await db.GetAsync()).QueryAsync<FaceOwnerRow>(
+            "SELECT pf.FaceId AS FaceId, pf.PersonId AS PersonId, p.DisplayName AS Name, pf.IsConfirmed AS IsConfirmed " +
+            "FROM PersonFaces pf JOIN Persons p ON p.Id = pf.PersonId WHERE pf.State <> ?", (int)FaceAssignmentState.UserRejected);
 
     public async Task DeleteLinkAsync(Guid personId, Guid faceId)
     {
@@ -346,6 +363,7 @@ public sealed class PersonRepository(FaceDatabase db)
 }
 
 public sealed class FailureReason { public string Reason { get; set; } = ""; public int Count { get; set; } }
+public sealed class FaceOwnerRow { public Guid FaceId { get; set; } public Guid PersonId { get; set; } public string? Name { get; set; } public bool IsConfirmed { get; set; } }
 public sealed class FaceIdRow { public Guid FaceId { get; set; } }
 public sealed class PhotoPersonRow { public string PhotoId { get; set; } = ""; public Guid PersonId { get; set; } }
 public sealed class PendingMatchRow

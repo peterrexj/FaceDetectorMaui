@@ -10,6 +10,7 @@ public sealed class ThemeService
 
     static readonly Dictionary<string, string> Dark = new()
     {
+        ["FaceAppButton2"] = "#2E000000", ["FaceAppButton2Border"] = "#995EEAD4", ["FaceAppTileStart"] = "#2B5568", ["FaceAppTileEnd"] = "#3A3470", ["FaceAppRingStart"] = "#5EEAD4", ["FaceAppRingEnd"] = "#8B7CF6",
         ["FaceAppHeroScanStart"] = "#1F6B63", ["FaceAppHeroScanEnd"] = "#17304F",
         ["FaceAppHeroPeopleStart"] = "#4B3F8F", ["FaceAppHeroPeopleEnd"] = "#1D3150",
         ["FaceAppHeroPersonStart"] = "#7C4A3A", ["FaceAppHeroPersonEnd"] = "#352A55",
@@ -23,6 +24,7 @@ public sealed class ThemeService
     };
     static readonly Dictionary<string, string> Light = new()
     {
+        ["FaceAppButton2"] = "#B3FFFFFF", ["FaceAppButton2Border"] = "#0F8F82", ["FaceAppTileStart"] = "#FFFFFF", ["FaceAppTileEnd"] = "#DCD8F4", ["FaceAppRingStart"] = "#0F8F82", ["FaceAppRingEnd"] = "#6A5AE0",
         ["FaceAppHeroScanStart"] = "#CFEFE6", ["FaceAppHeroScanEnd"] = "#C4DCF0",
         ["FaceAppHeroPeopleStart"] = "#DDD8F6", ["FaceAppHeroPeopleEnd"] = "#C6D6F0",
         ["FaceAppHeroPersonStart"] = "#F4DCCB", ["FaceAppHeroPersonEnd"] = "#E3D3F0",
@@ -50,6 +52,8 @@ public sealed class ThemeService
         var map = theme == ThemeChoice.Dark ? Dark : Light;
         foreach (var (k, v) in map) res[k] = Color.FromArgb(v);
         res["FaceAppCardBrush"] = Gradient("FaceAppCardStart", "FaceAppCardEnd", map);
+        res["FaceAppTileBrush"] = Gradient("FaceAppTileStart", "FaceAppTileEnd", map);
+        res["FaceAppRingBrush"] = Gradient("FaceAppRingStart", "FaceAppRingEnd", map);
         res["FaceAppHeroBrush"] = Gradient("FaceAppHeroStart", "FaceAppHeroEnd", map);
         foreach (var k in new[] { "Scan", "People", "Person", "Privacy" })
             res[$"FaceAppHero{k}Brush"] = Gradient($"FaceAppHero{k}Start", $"FaceAppHero{k}End", map);

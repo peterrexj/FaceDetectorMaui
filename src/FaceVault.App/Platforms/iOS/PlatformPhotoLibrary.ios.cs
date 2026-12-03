@@ -5,19 +5,49 @@ namespace FaceVault.App.Services;
 
 public sealed partial class PlatformPhotoLibrary
 {
-    // No folder picker on this platform yet: the whole library is scanned.
-    public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PhotoFolder>>([]);
+    /// <summary>Albums: the ones you made, plus the useful built-in ones (Recents, Favorites, Screenshots, Selfies…). Id = the album's local identifier.</summary>
+    public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct)
+        => Task.Run<IReadOnlyList<PhotoFolder>>(() =>
+        {
+            var images = new PHFetchOptions { Predicate = Foundation.NSPredicate.FromFormat("mediaType == %d", (Foundation.NSNumber)(int)PHAssetMediaType.Image) };
+            var list = new List<PhotoFolder>();
+            void Collect(PHFetchResult result, bool skipEmpty)
+            {
+                for (var i = 0; i < (int)result.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (result.ObjectAt(i) is not PHAssetCollection c) continue;
+                    using var assets = PHAsset.FetchAssets(c, images);
+                    var n = (int)assets.Count;
+                    if (n == 0 && skipEmpty) continue;
+                    list.Add(new PhotoFolder(c.LocalIdentifier, c.LocalizedTitle ?? "Album", n));
+                }
+            }
+            using (var smart = PHAssetCollection.FetchAssetCollections(PHAssetCollectionType.SmartAlbum, PHAssetCollectionSubtype.Any, null)) Collect(smart, true);
+            using (var user = PHAssetCollection.FetchAssetCollections(PHAssetCollectionType.Album, PHAssetCollectionSubtype.Any, null)) Collect(user, true);
+            // "Recents" covers everything; keep it first, then the rest by size.
+            return list.OrderByDescending(f => f.Name == "Recents").ThenByDescending(f => f.Count).ToList();
+        }, ct);
 
     public partial async IAsyncEnumerable<DevicePhoto> GetPhotosAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         // Under limited access the fetch returns only the photos the user shared.
         var options = new PHFetchOptions { SortDescriptors = [new Foundation.NSSortDescriptor("creationDate", false)] };
-        using var fetch = PHAsset.FetchAssets(PHAssetMediaType.Image, options);
-        var count = (int)fetch.Count;
-        for (var i = 0; i < count; i++)
+        // With a folder (album) filter, read just those albums; an asset in several chosen albums is only listed once.
+        var sources = new List<PHFetchResult>();
+        if (FolderFilter is { Count: > 0 } albums)
+        {
+            using var found = PHAssetCollection.FetchAssetCollections(albums.ToArray(), null);
+            for (var k = 0; k < (int)found.Count; k++)
+                if (found.ObjectAt(k) is PHAssetCollection c) sources.Add(PHAsset.FetchAssets(c, options));
+        }
+        else sources.Add(PHAsset.FetchAssets(PHAssetMediaType.Image, options));
+        var seen = new HashSet<string>();
+        foreach (var fetch in sources)
+        for (var i = 0; i < (int)fetch.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            if (fetch.ObjectAt(i) is not PHAsset a) continue;
+            if (fetch.ObjectAt(i) is not PHAsset a || a.MediaType != PHAssetMediaType.Image || !seen.Add(a.LocalIdentifier)) continue;
             var created = a.CreationDate is { } c ? (DateTime)c : DateTime.MinValue;
             var modified = a.ModificationDate is { } m ? (DateTime)m : created;
             yield return new DevicePhoto
