@@ -13,6 +13,14 @@
         <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppBg}" />
     </Style>
 
+    <!-- Keeps card/button stacks from stretching edge-to-edge on wide windows (desktop/tablet); grids of tiles are left
+         unconstrained so they can use the extra width for more columns (see AdaptiveGridBehavior). -->
+    <x:Double x:Key="ContentMaxWidth">760</x:Double>
+    <Style x:Key="CenteredContent" TargetType="View">
+        <Setter Property="MaximumWidthRequest" Value="{StaticResource ContentMaxWidth}" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+    </Style>
+
     <Style x:Key="BaseLabel" TargetType="Label">
         <Setter Property="TextColor" Value="{DynamicResource FaceAppFg}" />
         <Setter Property="FontFamily" Value="{StaticResource DefaultFontFamily}" />

@@ -12,7 +12,7 @@
     x:DataType="vm:NamingViewModel"
     Title="Name people">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12" Style="{StaticResource CenteredContent}">
         <VerticalStackLayout Spacing="6">
             <Label Text="{Binding StepText}" Style="{StaticResource TitleLabel}" FontSize="16" AutomationId="NamingStep" />
             <ProgressBar Progress="{Binding Progress}" ProgressColor="{DynamicResource FaceAppAccent}" />

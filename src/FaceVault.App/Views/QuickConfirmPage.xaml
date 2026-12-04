@@ -14,7 +14,7 @@
     Title="Confirm matches">
     <Grid RowDefinitions="*,Auto" Padding="16,0,16,12" RowSpacing="8">
         <ScrollView>
-            <VerticalStackLayout Spacing="14" Padding="0,8,0,8">
+            <VerticalStackLayout Spacing="14" Padding="0,8,0,8" Style="{StaticResource CenteredContent}">
                 <Label Text="{Binding Headline}" Style="{StaticResource MutedLabel}" FontSize="14" />
                 <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" HeightRequest="24" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="14" AutomationId="QuickConfirmGroups">
@@ -45,6 +45,7 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
-        <Button Grid.Row="1" Text="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" AutomationId="QuickConfirmButton" />
+        <Button Grid.Row="1" Text="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" AutomationId="QuickConfirmButton"
+                MaximumWidthRequest="{StaticResource ContentMaxWidth}" HorizontalOptions="Center" />
     </Grid>
 </ContentPage>

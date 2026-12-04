@@ -126,6 +126,25 @@ public sealed class PhotoRepository(FaceDatabase db)
             "(SELECT 1 FROM PersonFaces pf WHERE pf.FaceId = f.Id AND pf.IsConfirmed = 1 AND pf.State <> ?)) " +
             "ORDER BY p.DateCreated DESC LIMIT ? OFFSET ?", (int)FaceAssignmentState.UserRejected, limit, offset);
     }
+
+    private sealed class DateColumn { public DateTime DateCreated { get; set; } }
+
+    /// <summary>Every date a photo (with faces) was taken on, for building the year/month/day browser. Light: one DateTime per photo, not full rows.</summary>
+    public async Task<List<DateTime>> GetFaceDatesAsync()
+    {
+        var c = await db.GetAsync();
+        var rows = await c.QueryAsync<DateColumn>("SELECT DateCreated FROM Photos WHERE FaceCount > 0");
+        return rows.Select(r => r.DateCreated).ToList();
+    }
+
+    public async Task<List<PhotoEntity>> GetPhotosByDayAsync(DateTime day, int limit, int offset)
+    {
+        var c = await db.GetAsync();
+        var start = day.Date; var end = start.AddDays(1);
+        return await c.QueryAsync<PhotoEntity>(
+            "SELECT * FROM Photos WHERE FaceCount > 0 AND DateCreated >= ? AND DateCreated < ? ORDER BY DateCreated DESC LIMIT ? OFFSET ?",
+            start, end, limit, offset);
+    }
 }
 
 public sealed class FaceRepository(FaceDatabase db)
@@ -235,6 +254,15 @@ public sealed class FaceRepository(FaceDatabase db)
             (int)FaceAssignmentState.UserRejected, limit, offset);
     }
 
+    /// <summary>Faces the user said are NOT this person (so they can be put back).</summary>
+    public async Task<List<FaceEntity>> GetRejectedForPersonAsync(Guid personId)
+    {
+        var c = await db.GetAsync();
+        return await c.QueryAsync<FaceEntity>(
+            "SELECT f.* FROM Faces f JOIN PersonFaces pf ON pf.FaceId = f.Id WHERE pf.PersonId = ? AND pf.State = ? ORDER BY f.QualityScore DESC",
+            personId, (int)FaceAssignmentState.UserRejected);
+    }
+
     public async Task<List<FaceEntity>> GetForPersonAsync(Guid personId, bool includeRejected = false)
     {
         var c = await db.GetAsync();
@@ -294,7 +322,7 @@ public sealed class PersonRepository(FaceDatabase db)
     /// <summary>Who each face currently belongs to (live links only), so a search can tell "unassigned" from "in someone else's group".</summary>
     public async Task<List<FaceOwnerRow>> GetLiveFaceOwnersAsync()
         => await (await db.GetAsync()).QueryAsync<FaceOwnerRow>(
-            "SELECT pf.FaceId AS FaceId, pf.PersonId AS PersonId, p.DisplayName AS Name, pf.IsConfirmed AS IsConfirmed " +
+            "SELECT pf.FaceId AS FaceId, pf.PersonId AS PersonId, p.DisplayName AS Name, pf.IsConfirmed AS IsConfirmed, p.IsIgnored AS IsIgnored " +
             "FROM PersonFaces pf JOIN Persons p ON p.Id = pf.PersonId WHERE pf.State <> ?", (int)FaceAssignmentState.UserRejected);
 
     public async Task DeleteLinkAsync(Guid personId, Guid faceId)
@@ -332,7 +360,7 @@ public sealed class PersonRepository(FaceDatabase db)
         => await (await db.GetAsync()).QueryAsync<PendingMatchRow>(
             "SELECT pf.PersonId AS PersonId, pf.FaceId AS FaceId, f.PhotoId AS PhotoId, pf.Confidence AS Confidence, p.DisplayName AS Name, p.RepresentativeFaceId AS RepresentativeFaceId " +
             "FROM PersonFaces pf JOIN Persons p ON p.Id = pf.PersonId JOIN Faces f ON f.Id = pf.FaceId " +
-            "WHERE p.IsNamed = 1 AND pf.IsConfirmed = 0 AND pf.State IN (?, ?)", (int)FaceAssignmentState.PossibleMatch, (int)FaceAssignmentState.AutomaticMatch);
+            "WHERE p.IsNamed = 1 AND p.IsIgnored = 0 AND pf.IsConfirmed = 0 AND pf.State IN (?, ?)", (int)FaceAssignmentState.PossibleMatch, (int)FaceAssignmentState.AutomaticMatch);
 
     /// <summary>(photo, person) pairs the user has confirmed - a person only appears once per photo.</summary>
     public async Task<HashSet<(string PhotoId, Guid PersonId)>> GetConfirmedPhotoPeopleAsync()
@@ -349,21 +377,22 @@ public sealed class PersonRepository(FaceDatabase db)
         return rows.Select(r => r.FaceId).ToHashSet();
     }
 
-    public async Task<List<PersonSummary>> GetSummariesAsync()
+    /// <summary>People with their counts. By default only the ones being tracked; pass <paramref name="ignored"/> = true for the "stopped tracking" list.</summary>
+    public async Task<List<PersonSummary>> GetSummariesAsync(bool ignored = false)
     {
         var c = await db.GetAsync();
         return await c.QueryAsync<PersonSummary>(
             "SELECT p.Id AS Id, p.DisplayName AS DisplayName, p.IsNamed AS IsNamed, p.RepresentativeFaceId AS RepresentativeFaceId, " +
             "COUNT(DISTINCT f.PhotoId) AS PhotoCount, COUNT(f.Id) AS FaceCount " +
             "FROM Persons p LEFT JOIN PersonFaces pf ON pf.PersonId = p.Id AND pf.State <> ? " +
-            "LEFT JOIN Faces f ON f.Id = pf.FaceId GROUP BY p.Id ORDER BY p.IsNamed DESC, PhotoCount DESC", (int)FaceAssignmentState.UserRejected);
+            "LEFT JOIN Faces f ON f.Id = pf.FaceId WHERE p.IsIgnored = ? GROUP BY p.Id ORDER BY p.IsNamed DESC, PhotoCount DESC", (int)FaceAssignmentState.UserRejected, ignored ? 1 : 0);
     }
 
     public async Task<int> CountAsync() { var c = await db.GetAsync(); return await c.Table<PersonEntity>().CountAsync(); }
 }
 
 public sealed class FailureReason { public string Reason { get; set; } = ""; public int Count { get; set; } }
-public sealed class FaceOwnerRow { public Guid FaceId { get; set; } public Guid PersonId { get; set; } public string? Name { get; set; } public bool IsConfirmed { get; set; } }
+public sealed class FaceOwnerRow { public Guid FaceId { get; set; } public Guid PersonId { get; set; } public string? Name { get; set; } public bool IsConfirmed { get; set; } public bool IsIgnored { get; set; } }
 public sealed class FaceIdRow { public Guid FaceId { get; set; } }
 public sealed class PhotoPersonRow { public string PhotoId { get; set; } = ""; public Guid PersonId { get; set; } }
 public sealed class PendingMatchRow

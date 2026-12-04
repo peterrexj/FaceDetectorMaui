@@ -6,7 +6,7 @@ namespace FaceVault.Core.Data;
 /// <summary>SQLite connection with explicit, versioned migrations (plan §72).</summary>
 public sealed class FaceDatabase
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     private readonly string _path;
     private readonly SemaphoreSlim _init = new(1, 1);
     private SQLiteAsyncConnection? _conn;
@@ -45,7 +45,7 @@ public sealed class FaceDatabase
             await c.CreateTableAsync<PersonFaceEntity>();
             await c.CreateTableAsync<ScanJobEntity>();
         }
-        if (version is >= 1 and < 2) await c.CreateTableAsync<PersonEntity>();   // adds PrimaryFaceId
+        if (version is >= 1 and < 3) await c.CreateTableAsync<PersonEntity>();   // adds PrimaryFaceId (v2) and IsIgnored (v3)
 
         await c.InsertOrReplaceAsync(new SettingEntity { Key = SettingKeys.SchemaVersion, Value = CurrentSchemaVersion.ToString() });
     }

@@ -8,7 +8,7 @@
     x:DataType="vm:ScanViewModel"
     Title="Scan">
     <ScrollView>
-        <VerticalStackLayout Spacing="12" Padding="16,12">
+        <VerticalStackLayout Spacing="12" Padding="16,12" Style="{StaticResource CenteredContent}">
             <ctl:PageHeader Title="Scan" Subtitle="{Binding Subtitle}" />
             <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroScanBrush}" Padding="20,18" AutomationId="ScanHeadline">
                 <VerticalStackLayout Spacing="16">

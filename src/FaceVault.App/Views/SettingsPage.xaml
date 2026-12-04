@@ -8,7 +8,7 @@
     x:DataType="vm:SettingsViewModel"
     Title="Settings">
     <ScrollView>
-        <VerticalStackLayout Spacing="12" Padding="16,12">
+        <VerticalStackLayout Spacing="12" Padding="16,12" Style="{StaticResource CenteredContent}">
             <ctl:PageHeader Title="Settings" Subtitle="Everything runs on this phone" />
 
             <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPrivacyBrush}" Padding="20,18">
@@ -32,8 +32,25 @@
                 </VerticalStackLayout>
             </Border>
 
+            <ctl:SectionCard Title="Storage used by FaceVault" Subtitle="Your original photos are never copied. This is only what the app itself keeps." StripKey="FaceAppSuccess">
+                <VerticalStackLayout Spacing="6" AutomationId="SettingsStorage">
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Face database (names, groups, face data)" FontSize="14" /><Label Grid.Column="1" Text="{Binding DbSize}" FontFamily="LatoBold" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Face pictures (small crops)" FontSize="14" /><Label Grid.Column="1" Text="{Binding FaceThumbSize}" FontFamily="LatoBold" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Photo previews (cache)" FontSize="14" /><Label Grid.Column="1" Text="{Binding PhotoThumbSize}" FontFamily="LatoBold" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasPicked}"><Label Text="Photos you imported with the picker" FontSize="14" /><Label Grid.Column="1" Text="{Binding PickedSize}" FontFamily="LatoBold" /></Grid>
+                    <BoxView Style="{StaticResource SeparatorStyle}" />
+                    <Grid ColumnDefinitions="*,Auto"><Label Text="Total" FontFamily="LatoBold" /><Label Grid.Column="1" Text="{Binding TotalSize}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" /></Grid>
+                </VerticalStackLayout>
+            </ctl:SectionCard>
+
             <ctl:SectionCard Title="Appearance" Subtitle="Choose how FaceVault looks">
-                <ctl:Segmented Items="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" AutomationId="SettingsThemePicker" />
+                <VerticalStackLayout Spacing="12">
+                    <ctl:Segmented Items="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" AutomationId="SettingsThemePicker" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Face &amp; people tile size" Style="{StaticResource CapsLabel}" />
+                        <ctl:Segmented Items="{Binding TileSizes}" SelectedIndex="{Binding TileSizeIndex}" AutomationId="SettingsTileSizePicker" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
             </ctl:SectionCard>
 
             <ctl:SectionCard Title="Scanning" Subtitle="Saver is gentler on heat and battery; Fast uses more of the phone." StripKey="FaceAppWarning">

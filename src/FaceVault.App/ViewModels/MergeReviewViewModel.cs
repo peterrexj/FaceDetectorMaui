@@ -42,6 +42,9 @@ public sealed partial class MergeReviewViewModel(
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private string summaryTitle = "";
     [ObservableProperty] private string summaryText = "";
+    [ObservableProperty] private bool hasReceipt;
+    [ObservableProperty] private string receiptText = "";
+    private MergeReceipt? _lastMerge;
     public bool IsReviewing => !IsDone;
 
     private int _total;
@@ -107,9 +110,10 @@ public sealed partial class MergeReviewViewModel(
         IsBusy = true;
         try
         {
-            var target = Left.Id; var source = Right.Id;
-            await personService.MergeAsync(target, [source]);
+            var target = Left.Id; var source = Right.Id; var targetTitle = !string.IsNullOrWhiteSpace(NameText) ? NameText : Left.Title;
+            _lastMerge = await personService.MergeAsync(target, [source]);
             if (AskName && !string.IsNullOrWhiteSpace(NameText)) await personService.RenameAsync(target, NameText);
+            ReceiptText = $"Merged into “{targetTitle}”."; HasReceipt = true;
             _merged++;
             // Other suggestions that mentioned the absorbed person now point at the survivor.
             for (var i = 1; i < _queue.Count; i++)
@@ -149,6 +153,22 @@ public sealed partial class MergeReviewViewModel(
 
     [RelayCommand]
     private Task DoneAsync() => Shell.Current.GoToAsync("..");
+
+    /// <summary>Undoes only the most recent merge made during this review. Safe even after moving on to later pairs.</summary>
+    [RelayCommand]
+    private async Task UndoAsync()
+    {
+        if (_lastMerge is not { } receipt || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            await personService.UndoMergeAsync(receipt);
+            _lastMerge = null; HasReceipt = false; _merged--;
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand] private void DismissReceipt() { HasReceipt = false; }
 
     private void Finish()
     {

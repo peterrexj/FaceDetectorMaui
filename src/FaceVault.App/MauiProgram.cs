@@ -73,6 +73,7 @@ public static class MauiProgram
         s.AddTransient<FolderPickerViewModel>(); s.AddTransient<FolderPickerPage>();
         s.AddTransient<QuickConfirmViewModel>(); s.AddTransient<QuickConfirmPage>();
         s.AddTransient<DeepMatchViewModel>(); s.AddTransient<DeepMatchPage>();
+        s.AddTransient<IgnoredPeopleViewModel>(); s.AddTransient<IgnoredPeoplePage>();
         s.AddTransient<PersonMatchesViewModel>(); s.AddTransient<PersonMatchesPage>();
         s.AddTransient<UnsortedFacesViewModel>(); s.AddTransient<UnsortedFacesPage>();
 

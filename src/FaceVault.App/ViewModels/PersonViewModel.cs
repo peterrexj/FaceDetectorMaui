@@ -21,8 +21,21 @@ public sealed partial class PersonViewModel(
     public ObservableCollection<PhotoItem> Photos { get; } = [];
     public ObservableCollection<ReviewFaceItem> Review { get; } = [];
 
+    /// <summary>Opens the face workspace: new matches to confirm, plus (on the Confirmed tab) a way to move/split off
+    /// faces that were wrongly grouped — works whether or not this person has a name yet.</summary>
     [RelayCommand]
-    private Task OpenMatchesAsync() => Shell.Current.GoToAsync("matches", new Dictionary<string, object> { ["personId"] = PersonId.ToString() });
+    private Task OpenMatchesAsync()
+        => Shell.Current.GoToAsync("matches", new Dictionary<string, object> { ["personId"] = PersonId.ToString() });
+
+    [RelayCommand]
+    private async Task StopTrackingAsync()
+    {
+        var ok = await Shell.Current.DisplayAlertAsync("Stop tracking",
+            $"Hide {Title} from People and suggestions? New photos of them are quietly filed under them instead of appearing as new people. You can track them again from People › Stopped tracking.", "Stop tracking", "Cancel");
+        if (!ok) return;
+        await personService.SetIgnoredAsync([PersonId], true);
+        await Shell.Current.GoToAsync("..");
+    }
 
     [ObservableProperty] private string matchesText = "Find & confirm all their faces";
     [ObservableProperty] private string title = "";

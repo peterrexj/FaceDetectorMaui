@@ -6,6 +6,27 @@ using FaceVault.Core.Models;
 
 namespace FaceVault.Core.Services;
 
+public sealed record RestoredSource(PersonEntity Person, List<PersonFaceEntity> Links);
+
+/// <summary>Everything needed to reverse a merge: the target's prior state, the links it had before any were overwritten
+/// by the merge, every face id the merge moved onto the target, and each merged-away person with their original links.</summary>
+public sealed record MergeReceipt(
+    PersonEntity TargetBefore,
+    IReadOnlyList<PersonFaceEntity> OverwrittenTargetLinks,
+    IReadOnlyList<Guid> MovedFaceIds,
+    IReadOnlyList<RestoredSource> RestoredSources);
+
+/// <summary>Everything needed to reverse a <see cref="PersonService.SplitFacesAsync"/>: the source person's prior state
+/// (and whether it got deleted because it became empty), the original (source-keyed) links for the moved faces, which
+/// target they went to, whether that target was newly created, and any of the target's own links they overwrote.</summary>
+public sealed record SplitReceipt(
+    PersonEntity SourceBefore,
+    bool SourceWasDeleted,
+    IReadOnlyList<PersonFaceEntity> MovedLinksOriginal,
+    Guid TargetId,
+    bool TargetWasCreated,
+    IReadOnlyList<PersonFaceEntity> OverwrittenTargetLinks);
+
 /// <summary>Matching, clustering and every user correction (name / merge / reject / confirm).</summary>
 public sealed class PersonService(
     FaceRepository faces, PersonRepository persons, IFaceMatcher matcher, IFaceClusterer clusterer,
@@ -185,30 +206,38 @@ public sealed class PersonService(
         PeopleChanged?.Invoke();
     }
 
-    /// <summary>Merge sources into target. Rejections on the target win over merged-in faces.</summary>
-    public async Task MergeAsync(Guid targetId, IEnumerable<Guid> sourceIds)
+    /// <summary>Merge sources into target. Rejections on the target win over merged-in faces. Returns a receipt for <see cref="UndoMergeAsync"/>.</summary>
+    public async Task<MergeReceipt> MergeAsync(Guid targetId, IEnumerable<Guid> sourceIds)
     {
+        MergeReceipt receipt;
         await _gate.WaitAsync();
         try
         {
             var target = await persons.GetAsync(targetId) ?? throw new InvalidOperationException("Target not found.");
+            var targetBefore = Clone(target);
             var rejected = await persons.GetRejectedFaceIdsAsync(targetId);
-            foreach (var sid in sourceIds.Where(s => s != targetId))
+            var restoredSources = new List<RestoredSource>();
+            var overwrittenTargetLinks = new List<PersonFaceEntity>();
+            var movedFaceIds = new List<Guid>();
+            foreach (var sid in sourceIds.Where(s => s != targetId).Distinct())
             {
                 var src = await persons.GetAsync(sid);
                 if (src == null) continue;
                 var links = await persons.GetLinksAsync(sid);
+                restoredSources.Add(new RestoredSource(Clone(src), links.Select(Clone).ToList()));
                 var moved = new List<PersonFaceEntity>();
                 foreach (var l in links)
                 {
                     if (rejected.Contains(l.FaceId) && l.State != (int)FaceAssignmentState.UserRejected) continue;
                     var existing = await persons.GetLinkAsync(targetId, l.FaceId);
                     if (existing != null && existing.IsConfirmed) continue;
+                    if (existing != null) overwrittenTargetLinks.Add(Clone(existing));
                     moved.Add(new PersonFaceEntity
                     {
                         Key = PersonFaceEntity.MakeKey(targetId, l.FaceId), PersonId = targetId, FaceId = l.FaceId,
                         Confidence = l.Confidence, IsConfirmed = l.IsConfirmed, State = l.State
                     });
+                    movedFaceIds.Add(l.FaceId);
                 }
                 await persons.SaveLinksAsync(moved);
                 if (!target.IsNamed && src.IsNamed) { target.DisplayName = src.DisplayName; target.IsNamed = true; }
@@ -216,10 +245,133 @@ public sealed class PersonService(
             }
             await persons.UpsertAsync(target);
             await RefreshRepresentativeAsync(targetId);
+            receipt = new MergeReceipt(targetBefore, overwrittenTargetLinks, movedFaceIds.Distinct().ToList(), restoredSources);
+        }
+        finally { _gate.Release(); }
+        PeopleChanged?.Invoke();
+        return receipt;
+    }
+
+    /// <summary>Reverses a <see cref="MergeAsync"/>: brings back every merged-away person exactly as they were, and undoes any
+    /// links/name the target picked up from them.</summary>
+    public async Task UndoMergeAsync(MergeReceipt receipt)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            foreach (var faceId in receipt.MovedFaceIds) await persons.DeleteLinkAsync(receipt.TargetBefore.Id, faceId);
+            await persons.SaveLinksAsync(receipt.OverwrittenTargetLinks);
+            foreach (var s in receipt.RestoredSources)
+            {
+                await persons.UpsertAsync(s.Person);
+                await persons.SaveLinksAsync(s.Links);
+            }
+            await persons.UpsertAsync(receipt.TargetBefore);
+            await RefreshRepresentativeAsync(receipt.TargetBefore.Id);
+            foreach (var s in receipt.RestoredSources) await RefreshRepresentativeAsync(s.Person.Id);
         }
         finally { _gate.Release(); }
         PeopleChanged?.Invoke();
     }
+
+    /// <summary>Moves some of a person's faces to another person: a general "this was wrongly merged/grouped" fix,
+    /// usable any time (not just right after a merge). Pass <paramref name="intoPersonId"/> to move into an existing
+    /// person, or leave it null to split them off into a brand-new one (optionally named via <paramref name="newName"/>).
+    /// Returns a receipt for <see cref="UndoSplitAsync"/>.</summary>
+    public async Task<SplitReceipt> SplitFacesAsync(Guid sourceId, IEnumerable<Guid> faceIds, Guid? intoPersonId = null, string? newName = null)
+    {
+        SplitReceipt receipt;
+        await _gate.WaitAsync();
+        try
+        {
+            var source = await persons.GetAsync(sourceId) ?? throw new InvalidOperationException("Person not found.");
+            var sourceBefore = Clone(source);
+            var originalLinks = new List<PersonFaceEntity>();
+            foreach (var fid in faceIds.Distinct())
+            {
+                var l = await persons.GetLinkAsync(sourceId, fid);
+                if (l != null) originalLinks.Add(Clone(l));
+            }
+
+            Guid targetId; var targetCreated = intoPersonId == null;
+            if (intoPersonId is { } existingId)
+            {
+                _ = await persons.GetAsync(existingId) ?? throw new InvalidOperationException("Target not found.");
+                targetId = existingId;
+            }
+            else
+            {
+                var now = DateTime.UtcNow;
+                var created = new PersonEntity { Id = Guid.NewGuid(), DisplayName = string.IsNullOrWhiteSpace(newName) ? null : newName.Trim(), CreatedAt = now, UpdatedAt = now };
+                created.IsNamed = created.DisplayName != null;
+                await persons.UpsertAsync(created);
+                targetId = created.Id;
+            }
+
+            var overwrittenTargetLinks = new List<PersonFaceEntity>();
+            var moved = new List<PersonFaceEntity>();
+            foreach (var l in originalLinks)
+            {
+                var existingLink = await persons.GetLinkAsync(targetId, l.FaceId);
+                if (existingLink is { IsConfirmed: true }) continue;       // target already confirmed this face: leave it
+                if (existingLink != null) overwrittenTargetLinks.Add(Clone(existingLink));
+                moved.Add(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(targetId, l.FaceId), PersonId = targetId, FaceId = l.FaceId, Confidence = l.Confidence, IsConfirmed = l.IsConfirmed, State = l.State });
+            }
+            var movedOriginal = originalLinks.Where(l => moved.Any(m => m.FaceId == l.FaceId)).ToList();
+            await persons.ApplyLinkChangesAsync(movedOriginal, moved);
+            await RefreshRepresentativeAsync(targetId);
+
+            var sourceDeleted = false;
+            if (!source.IsNamed && (await persons.GetLinksAsync(sourceId)).Count == 0)
+            {
+                await persons.DeleteAsync(sourceId);
+                sourceDeleted = true;
+            }
+            else await RefreshRepresentativeAsync(sourceId);
+
+            receipt = new SplitReceipt(sourceBefore, sourceDeleted, movedOriginal, targetId, targetCreated, overwrittenTargetLinks);
+        }
+        finally { _gate.Release(); }
+        PeopleChanged?.Invoke();
+        return receipt;
+    }
+
+    /// <summary>Reverses a <see cref="SplitFacesAsync"/>: removes what it moved, restores the target's prior links (if any),
+    /// deletes the target if it was created new, and brings the source back exactly as it was (recreating it if it had
+    /// been emptied and deleted).</summary>
+    public async Task UndoSplitAsync(SplitReceipt receipt)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (receipt.TargetWasCreated)
+            {
+                await persons.DeleteAsync(receipt.TargetId);
+            }
+            else
+            {
+                foreach (var l in receipt.MovedLinksOriginal) await persons.DeleteLinkAsync(receipt.TargetId, l.FaceId);
+                await persons.SaveLinksAsync(receipt.OverwrittenTargetLinks);
+                await RefreshRepresentativeAsync(receipt.TargetId);
+            }
+            await persons.UpsertAsync(receipt.SourceBefore);
+            await persons.SaveLinksAsync(receipt.MovedLinksOriginal);   // Key/PersonId already point back at the source
+            await RefreshRepresentativeAsync(receipt.SourceBefore.Id);
+        }
+        finally { _gate.Release(); }
+        PeopleChanged?.Invoke();
+    }
+
+    private static PersonEntity Clone(PersonEntity p) => new()
+    {
+        Id = p.Id, DisplayName = p.DisplayName, IsNamed = p.IsNamed, RepresentativeFaceId = p.RepresentativeFaceId,
+        PrimaryFaceId = p.PrimaryFaceId, IsIgnored = p.IsIgnored, CreatedAt = p.CreatedAt, UpdatedAt = p.UpdatedAt
+    };
+
+    private static PersonFaceEntity Clone(PersonFaceEntity l) => new()
+    {
+        Key = l.Key, PersonId = l.PersonId, FaceId = l.FaceId, Confidence = l.Confidence, IsConfirmed = l.IsConfirmed, State = l.State
+    };
 
     /// <summary>"Not this person": persists a rejection so clustering never puts the face back.</summary>
     public async Task RejectFaceAsync(Guid personId, Guid faceId)
@@ -240,6 +392,19 @@ public sealed class PersonService(
         l.IsConfirmed = true; l.State = (int)FaceAssignmentState.UserConfirmed;
         await persons.SaveLinkAsync(l);
         await RefreshRepresentativeAsync(personId);
+        PeopleChanged?.Invoke();
+    }
+
+    /// <summary>Stop (or resume) tracking people. Their faces stay linked, so a new photo of them is quietly filed under them instead of showing up as a new unknown person.</summary>
+    public async Task SetIgnoredAsync(IEnumerable<Guid> personIds, bool ignored)
+    {
+        foreach (var id in personIds)
+        {
+            var p = await persons.GetAsync(id);
+            if (p == null || p.IsIgnored == ignored) continue;
+            p.IsIgnored = ignored; p.UpdatedAt = DateTime.UtcNow;
+            await persons.UpsertAsync(p);
+        }
         PeopleChanged?.Invoke();
     }
 

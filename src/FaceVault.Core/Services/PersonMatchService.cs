@@ -16,6 +16,9 @@ public sealed record AcceptReceipt(
     Guid PersonId, IReadOnlyList<Guid> FaceIds, IReadOnlyList<PersonFaceEntity> RemovedLinks,
     IReadOnlyList<PersonEntity> DeletedPersons, Guid? PreviousPrimaryFaceId);
 
+/// <summary>Everything needed to take a bulk "not this person" back.</summary>
+public sealed record RejectReceipt(Guid PersonId, IReadOnlyList<Guid> FaceIds, IReadOnlyList<PersonFaceEntity> PreviousLinks);
+
 /// <summary>
 /// The "person workspace" engine: finds every face that matches ONE person across all groups, and lets the user accept or
 /// reject them in bulk. Accepting moves the faces into the person as confirmed; groups left empty (and unnamed) disappear.
@@ -51,10 +54,12 @@ public sealed class PersonMatchService(
                 if (ct.IsCancellationRequested) break;
                 if (f.QualityScore < options.MinQuality || rejected.Contains(f.Id) || confirmedPhotos.Contains(f.PhotoId)) continue;
                 owners.TryGetValue(f.Id, out var owner);
-                if (owner is { IsConfirmed: true }) continue;   // already settled (theirs or someone else's); their own UNconfirmed faces ARE offered: that's the 'tick them all' case
+                if (owner is { IsConfirmed: true } or { IsIgnored: true }) continue;   // already settled (theirs or someone else's); their own UNconfirmed faces ARE offered: that's the 'tick them all' case
                 var e = VectorMath.FromBytes(f.Embedding!);
                 var score = float.MinValue;
-                foreach (var p in protos) if (p.Length == e.Length) score = Math.Max(score, VectorMath.Dot(e, p));
+                // A person's own unconfirmed faces are valid prototypes AND valid candidates, so the same face can appear on
+                // both sides. Comparing it against itself would always score a meaningless 100%, so that one prototype is skipped.
+                foreach (var p in protos) if (p.FaceId != f.Id && p.Embedding.Length == e.Length) score = Math.Max(score, VectorMath.Dot(e, p.Embedding));
                 if (score < floor) continue;
                 if (!best.TryGetValue(f.PhotoId, out var cur) || score > cur.Score)
                     best[f.PhotoId] = new PersonMatch(f.Id, f.PhotoId, score, owner?.PersonId, owner?.Name);
@@ -63,14 +68,14 @@ public sealed class PersonMatchService(
         }, ct);
     }
 
-    private List<float[]> SelectPrototypes(IEnumerable<FaceEntity> ordered)
+    private List<(Guid FaceId, float[] Embedding)> SelectPrototypes(IEnumerable<FaceEntity> ordered)
     {
-        var chosen = new List<float[]>();
+        var chosen = new List<(Guid FaceId, float[] Embedding)>();
         var max = options.MaxPrototypesPerPerson * 2;   // a wider spread than live assignment: this is a deliberate search
         foreach (var f in ordered)
         {
             var e = VectorMath.FromBytes(f.Embedding!);
-            if (chosen.Count < 2 || chosen.All(c => VectorMath.Dot(c, e) < options.PrototypeDiversity)) chosen.Add(e);
+            if (chosen.Count < 2 || chosen.All(c => VectorMath.Dot(c.Embedding, e) < options.PrototypeDiversity)) chosen.Add((f.Id, e));
             if (chosen.Count >= max) break;
         }
         return chosen;
@@ -116,16 +121,45 @@ public sealed class PersonMatchService(
     }
 
     /// <summary>"Not this person" for many faces at once; remembered so they are never offered again.</summary>
-    public async Task RejectAsync(Guid personId, IEnumerable<Guid> faceIds)
+    public async Task<RejectReceipt> RejectAsync(Guid personId, IEnumerable<Guid> faceIds)
     {
-        var rows = faceIds.Select(id => new PersonFaceEntity
+        var ids = faceIds.ToList();
+        var previous = new List<PersonFaceEntity>();   // a face in their own group has a link that the rejection replaces
+        foreach (var id in ids) if (await persons.GetLinkAsync(personId, id) is { } l) previous.Add(l);
+        var rows = ids.Select(id => new PersonFaceEntity
         {
             Key = PersonFaceEntity.MakeKey(personId, id), PersonId = personId, FaceId = id, Confidence = 0,
             IsConfirmed = false, State = (int)FaceAssignmentState.UserRejected
         }).ToList();
         await persons.SaveLinksAsync(rows);
+        await personService.RefreshRepresentativeAsync(personId);
+        await personService.NotifyChangedAsync();
+        return new RejectReceipt(personId, ids, previous);
+    }
+
+    /// <summary>Take a bulk "not this person" back exactly as it was.</summary>
+    public async Task UndoRejectAsync(RejectReceipt r)
+    {
+        var rejections = r.FaceIds.Select(id => new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(r.PersonId, id) });
+        await persons.ApplyLinkChangesAsync(rejections, r.PreviousLinks);
+        await personService.RefreshRepresentativeAsync(r.PersonId);
         await personService.NotifyChangedAsync();
     }
+
+    /// <summary>Faces previously marked "not this person", so a wrong click can be put right at any time.</summary>
+    public Task<List<FaceEntity>> GetRejectedAsync(Guid personId) => faces.GetRejectedForPersonAsync(personId);
+
+    /// <summary>Forget the rejection: the faces go back to being candidates (or unassigned).</summary>
+    public async Task RestoreRejectedAsync(Guid personId, IEnumerable<Guid> faceIds)
+    {
+        var rejections = faceIds.Select(id => new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(personId, id) });
+        await persons.ApplyLinkChangesAsync(rejections, []);
+        await personService.NotifyChangedAsync();
+    }
+
+    /// <summary>Add faces the user picked by hand (the matcher missed them, e.g. an upside-down photo). Confirmed straight away.</summary>
+    public Task<AcceptReceipt> AddByHandAsync(Guid personId, IEnumerable<(Guid FaceId, string PhotoId)> picked)
+        => AcceptAsync(personId, picked.Select(p => new PersonMatch(p.FaceId, p.PhotoId, 1f, null, null)).ToList());
 
     /// <summary>Put everything back exactly as it was before <see cref="AcceptAsync"/>.</summary>
     public async Task UndoAsync(AcceptReceipt r)

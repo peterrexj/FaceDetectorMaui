@@ -217,6 +217,219 @@ public class CorrectionTests
     }
 }
 
+public class MergeUndoTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+
+    static async Task<(Guid person, List<Guid> faces)> Add(Harness h, string? name, params (string photo, float[] emb, bool confirmed, FaceAssignmentState state)[] items)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var ids = new List<Guid>();
+        foreach (var (photo, emb, confirmed, state) in items)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, State = (int)state });
+            ids.Add(f.Id);
+        }
+        return (pid, ids);
+    }
+
+    [Fact] public async Task Merge_ThenUndo_RestoresSourcePersonAndItsLinksExactly()
+    {
+        using var h = new Harness([]);
+        var (target, _) = await Add(h, "Ann", ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed));
+        var (source, sourceFaces) = await Add(h, null, ("b1", Unit(0, 1), false, FaceAssignmentState.AutomaticMatch), ("b2", Unit(0, 1, 1), true, FaceAssignmentState.UserConfirmed));
+
+        var receipt = await h.People.MergeAsync(target, [source]);
+        Assert.Null(await h.Persons.GetAsync(source));
+        Assert.Equal(3, (await h.Persons.GetLinksAsync(target)).Count);
+
+        await h.People.UndoMergeAsync(receipt);
+        var restored = await h.Persons.GetAsync(source);
+        Assert.NotNull(restored);
+        Assert.False(restored!.IsNamed);
+        var restoredLinks = await h.Persons.GetLinksAsync(source);
+        Assert.Equal(2, restoredLinks.Count);
+        Assert.Contains(restoredLinks, l => l.FaceId == sourceFaces[0] && !l.IsConfirmed);
+        Assert.Contains(restoredLinks, l => l.FaceId == sourceFaces[1] && l.IsConfirmed);
+        Assert.Single(await h.Persons.GetLinksAsync(target));   // target is back to just its own original face
+    }
+
+    [Fact] public async Task Merge_BorrowsSourceName_Undo_RevertsTargetToUnnamed()
+    {
+        using var h = new Harness([]);
+        var (target, _) = await Add(h, null, ("a1", Unit(1), false, FaceAssignmentState.AutomaticMatch));
+        var (source, _) = await Add(h, "Bob", ("b1", Unit(0, 1), true, FaceAssignmentState.UserConfirmed));
+
+        var receipt = await h.People.MergeAsync(target, [source]);
+        var merged = await h.Persons.GetAsync(target);
+        Assert.True(merged!.IsNamed); Assert.Equal("Bob", merged.DisplayName);
+
+        await h.People.UndoMergeAsync(receipt);
+        var reverted = await h.Persons.GetAsync(target);
+        Assert.False(reverted!.IsNamed); Assert.Null(reverted.DisplayName);
+    }
+
+    [Fact] public async Task Merge_OverwritesUnconfirmedTargetLink_Undo_RestoresOriginalTargetLink()
+    {
+        using var h = new Harness([]);
+        // target already has an unconfirmed (automatic) link to a face in photo "shared"
+        var (target, targetFaces) = await Add(h, "Ann", ("shared", Unit(1), false, FaceAssignmentState.AutomaticMatch));
+        // source has its OWN face (different row) that happens to live in the same photo "shared", confirmed
+        var (source, _) = await Add(h, null, ("shared", Unit(1, 0.01f), true, FaceAssignmentState.UserConfirmed));
+        var targetFaceId = targetFaces[0];
+
+        // force a genuine overwrite: give source a link to the SAME face id the target already links
+        await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(source, targetFaceId), PersonId = source, FaceId = targetFaceId, IsConfirmed = true, State = (int)FaceAssignmentState.UserConfirmed });
+
+        var receipt = await h.People.MergeAsync(target, [source]);
+        var afterMerge = await h.Persons.GetLinkAsync(target, targetFaceId);
+        Assert.True(afterMerge!.IsConfirmed);   // source's confirmed version won
+
+        await h.People.UndoMergeAsync(receipt);
+        var afterUndo = await h.Persons.GetLinkAsync(target, targetFaceId);
+        Assert.NotNull(afterUndo);
+        Assert.False(afterUndo!.IsConfirmed);   // target's original (unconfirmed) link is back
+        Assert.Equal((int)FaceAssignmentState.AutomaticMatch, afterUndo.State);
+    }
+
+    [Fact] public async Task Merge_SkipsAlreadyConfirmedTargetFace_UndoLeavesItUntouched()
+    {
+        using var h = new Harness([]);
+        var (target, targetFaces) = await Add(h, "Ann", ("p1", Unit(1), true, FaceAssignmentState.UserConfirmed));
+        var (source, _) = await Add(h, null, ("p2", Unit(0, 1), false, FaceAssignmentState.AutomaticMatch));
+        var targetFaceId = targetFaces[0];
+        // source also (incorrectly) claims the target's already-confirmed face
+        await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(source, targetFaceId), PersonId = source, FaceId = targetFaceId, IsConfirmed = false, State = (int)FaceAssignmentState.AutomaticMatch });
+
+        var receipt = await h.People.MergeAsync(target, [source]);
+        var afterMerge = await h.Persons.GetLinkAsync(target, targetFaceId);
+        Assert.True(afterMerge!.IsConfirmed);   // target's confirmed link wins, untouched by the merge
+
+        await h.People.UndoMergeAsync(receipt);
+        var afterUndo = await h.Persons.GetLinkAsync(target, targetFaceId);
+        Assert.True(afterUndo!.IsConfirmed);    // still untouched
+    }
+}
+
+public class SplitUndoTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+
+    static async Task<(Guid person, List<Guid> faces)> Add(Harness h, string? name, params (string photo, float[] emb, bool confirmed, FaceAssignmentState state)[] items)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var ids = new List<Guid>();
+        foreach (var (photo, emb, confirmed, state) in items)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, State = (int)state });
+            ids.Add(f.Id);
+        }
+        return (pid, ids);
+    }
+
+    [Fact] public async Task SplitIntoNewPerson_MovesOnlySelectedFaces_SourceKeptWhenNamedOrNotEmpty()
+    {
+        using var h = new Harness([]);
+        var (ann, annFaces) = await Add(h, "Ann",
+            ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed),
+            ("a2", Unit(0, 1), true, FaceAssignmentState.UserConfirmed));   // actually a mistakenly-merged stranger
+
+        var receipt = await h.People.SplitFacesAsync(ann, [annFaces[1]]);
+        Assert.True(receipt.TargetWasCreated);
+        Assert.False(receipt.SourceWasDeleted);
+
+        var annLinks = await h.Persons.GetLinksAsync(ann);
+        Assert.Single(annLinks); Assert.Equal(annFaces[0], annLinks[0].FaceId);
+        var newPersonLinks = await h.Persons.GetLinksAsync(receipt.TargetId);
+        Assert.Single(newPersonLinks); Assert.Equal(annFaces[1], newPersonLinks[0].FaceId);
+        var newPerson = await h.Persons.GetAsync(receipt.TargetId);
+        Assert.False(newPerson!.IsNamed);
+    }
+
+    [Fact] public async Task SplitIntoNewPerson_WithName_NamesTheNewPerson()
+    {
+        using var h = new Harness([]);
+        var (ann, annFaces) = await Add(h, "Ann", ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed), ("a2", Unit(0, 1), true, FaceAssignmentState.UserConfirmed));
+        var receipt = await h.People.SplitFacesAsync(ann, [annFaces[1]], newName: "Bob");
+        var newPerson = await h.Persons.GetAsync(receipt.TargetId);
+        Assert.True(newPerson!.IsNamed); Assert.Equal("Bob", newPerson.DisplayName);
+    }
+
+    [Fact] public async Task SplitLastFace_UnnamedSource_DeletesEmptiedSource()
+    {
+        using var h = new Harness([]);
+        var (unnamed, faces) = await Add(h, null, ("u1", Unit(1), true, FaceAssignmentState.UserConfirmed));
+        var receipt = await h.People.SplitFacesAsync(unnamed, [faces[0]]);
+        Assert.True(receipt.SourceWasDeleted);
+        Assert.Null(await h.Persons.GetAsync(unnamed));
+    }
+
+    [Fact] public async Task Split_ThenUndo_RestoresSourceExactlyAndDeletesTheNewPerson()
+    {
+        using var h = new Harness([]);
+        var (ann, annFaces) = await Add(h, "Ann", ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed), ("a2", Unit(0, 1), false, FaceAssignmentState.AutomaticMatch));
+        var receipt = await h.People.SplitFacesAsync(ann, [annFaces[1]]);
+
+        await h.People.UndoSplitAsync(receipt);
+        Assert.Null(await h.Persons.GetAsync(receipt.TargetId));     // the new person never existed before
+        var links = await h.Persons.GetLinksAsync(ann);
+        Assert.Equal(2, links.Count);
+        Assert.Contains(links, l => l.FaceId == annFaces[1] && !l.IsConfirmed && l.State == (int)FaceAssignmentState.AutomaticMatch);
+    }
+
+    [Fact] public async Task Split_ThenUndo_RestoresAnEmptiedAndDeletedSourcePerson()
+    {
+        using var h = new Harness([]);
+        var (unnamed, faces) = await Add(h, null, ("u1", Unit(1), true, FaceAssignmentState.UserConfirmed));
+        var receipt = await h.People.SplitFacesAsync(unnamed, [faces[0]]);
+        Assert.Null(await h.Persons.GetAsync(unnamed));
+
+        await h.People.UndoSplitAsync(receipt);
+        var restored = await h.Persons.GetAsync(unnamed);
+        Assert.NotNull(restored);
+        Assert.Single(await h.Persons.GetLinksAsync(unnamed));
+    }
+
+    [Fact] public async Task SplitIntoExistingPerson_OverwritesUnconfirmedLink_UndoRestoresIt()
+    {
+        using var h = new Harness([]);
+        var (ann, annFaces) = await Add(h, "Ann", ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed), ("a2", Unit(0, 1), true, FaceAssignmentState.UserConfirmed));
+        var (bob, _) = await Add(h, "Bob", ("b1", Unit(0, 0, 1), false, FaceAssignmentState.AutomaticMatch));
+        var faceId = annFaces[1];
+        // Bob already (automatically) links the exact face being split, unconfirmed
+        await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(bob, faceId), PersonId = bob, FaceId = faceId, IsConfirmed = false, State = (int)FaceAssignmentState.AutomaticMatch });
+
+        var receipt = await h.People.SplitFacesAsync(ann, [faceId], intoPersonId: bob);
+        Assert.False(receipt.TargetWasCreated);
+        var moved = await h.Persons.GetLinkAsync(bob, faceId);
+        Assert.True(moved!.IsConfirmed);   // Ann's confirmed version won
+
+        await h.People.UndoSplitAsync(receipt);
+        var reverted = await h.Persons.GetLinkAsync(bob, faceId);
+        Assert.NotNull(reverted);
+        Assert.False(reverted!.IsConfirmed);   // Bob's original link is back
+        Assert.NotNull(await h.Persons.GetLinkAsync(ann, faceId));   // and Ann has it back too
+    }
+
+    [Fact] public async Task SplitIntoExistingPerson_SkipsAlreadyConfirmedTargetFace()
+    {
+        using var h = new Harness([]);
+        var (ann, annFaces) = await Add(h, "Ann", ("a1", Unit(1), true, FaceAssignmentState.UserConfirmed));
+        var (bob, _) = await Add(h, "Bob", ("b1", Unit(0, 1), true, FaceAssignmentState.UserConfirmed));
+        var faceId = annFaces[0];
+        await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(bob, faceId), PersonId = bob, FaceId = faceId, IsConfirmed = true, State = (int)FaceAssignmentState.UserConfirmed });
+
+        await h.People.SplitFacesAsync(ann, [faceId], intoPersonId: bob);
+        Assert.NotNull(await h.Persons.GetLinkAsync(ann, faceId));   // untouched: Bob's confirmed link wins, nothing moved
+    }
+}
+
 public class TaggingTests
 {
     static async Task<(Harness h, TaggingService t)> Setup(params string[] ids)
@@ -773,5 +986,247 @@ public class PersonMatchTests
     [Fact] public void MatchScale_ToCosine_InvertsToPercent()
     {
         foreach (var p in new[] { 50, 65, 80, 90 }) Assert.Equal(p, MatchScale.ToPercent(MatchScale.ToCosine(p)));
+    }
+}
+
+public class PersonMatchUndoAndIgnoreTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+    static async Task<(Guid person, List<Guid> faces)> Add(Harness h, string? name, bool confirmed, params (string photo, float[] emb)[] items)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        var ids = new List<Guid>();
+        foreach (var (photo, emb) in items)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, State = (int)(confirmed ? FaceAssignmentState.UserConfirmed : FaceAssignmentState.AutomaticMatch) });
+            ids.Add(f.Id);
+        }
+        return (pid, ids);
+    }
+    static PersonMatchService Svc(Harness h) => new(h.Faces, h.Persons, h.People, h.Embedder, h.Options);
+
+    [Fact] public async Task Reject_CanBeUndone_AndRestoredLaterFromTheRejectedList()
+    {
+        using var h = new Harness([]);
+        var (ann, faces) = await Add(h, "Ann", false, ("a1", Unit(1)), ("a2", Unit(1, 0.05f)));
+        var svc = Svc(h);
+        var r = await svc.RejectAsync(ann, [faces[1]]);
+        Assert.Single(await svc.GetRejectedAsync(ann));
+        Assert.Single(await h.Persons.GetLinksAsync(ann), l => l.State != (int)FaceAssignmentState.UserRejected);
+        await svc.UndoRejectAsync(r);
+        Assert.Empty(await svc.GetRejectedAsync(ann));
+        Assert.Equal(2, (await h.Persons.GetLinksAsync(ann)).Count(l => l.State == (int)FaceAssignmentState.AutomaticMatch));
+
+        await svc.RejectAsync(ann, [faces[1]]);                       // a wrong click made days ago...
+        await svc.RestoreRejectedAsync(ann, [faces[1]]);              // ...is put right from the "Not them" list
+        Assert.Empty(await svc.GetRejectedAsync(ann));
+        Assert.Contains(await svc.FindAsync(ann), m => m.FaceId == faces[1] || m.FaceId == faces[0]);
+    }
+
+    [Fact] public async Task AddByHand_ConfirmsUnassignedFaces_AndUndoes()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "Ann", true, ("a1", Unit(1)));
+        var (lone, loneFaces) = await Add(h, null, false, ("u1", Unit(0, 0, 1)));      // looks nothing like Ann (e.g. upside down)
+        await h.Persons.DeleteAsync(lone);                                              // unassigned
+        var svc = Svc(h);
+        var receipt = await svc.AddByHandAsync(ann, [(loneFaces[0], "u1")]);
+        Assert.True((await h.Persons.GetLinkAsync(ann, loneFaces[0]))!.IsConfirmed);
+        await svc.UndoAsync(receipt);
+        Assert.Null(await h.Persons.GetLinkAsync(ann, loneFaces[0]));
+    }
+
+    [Fact] public async Task IgnoredPeople_AreHiddenFromSummariesAndNeverOffered_ButCanBeRestored()
+    {
+        using var h = new Harness([]);
+        var (ann, _) = await Add(h, "Ann", true, ("a1", Unit(1)));
+        var (bob, _) = await Add(h, "Bob", false, ("b1", Unit(1, 0.05f)));
+        Assert.Equal(2, (await h.Persons.GetSummariesAsync()).Count);
+        await h.People.SetIgnoredAsync([bob], true);
+        Assert.Single(await h.Persons.GetSummariesAsync());
+        Assert.Single(await h.Persons.GetSummariesAsync(ignored: true));
+        Assert.Empty(await Svc(h).FindAsync(ann));                                      // Bob's look-alike face is not offered to Ann
+        Assert.Empty(await h.Persons.GetPendingMatchesAsync());
+        await h.People.SetIgnoredAsync([bob], false);
+        Assert.Equal(2, (await h.Persons.GetSummariesAsync()).Count);
+    }
+}
+
+public class PersonMatchSelfMatchTests
+{
+    static float[] Unit(params float[] v) { var a = new float[FakeEmbedder.Dim]; for (var i = 0; i < v.Length; i++) a[i] = v[i]; VectorMath.Normalize(a); return a; }
+    static PersonMatchService Svc(Harness h) => new(h.Faces, h.Persons, h.People, h.Embedder, h.Options);
+
+    static async Task<Guid> AddPerson(Harness h, string? name, params (string photo, float[] emb, bool confirmed)[] items)
+    {
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = name, IsNamed = name != null, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        foreach (var (photo, emb, confirmed) in items)
+        {
+            var f = new FaceEntity { Id = Guid.NewGuid(), PhotoId = photo, Width = .2f, Height = .2f, QualityScore = 1, Embedding = VectorMath.ToBytes(emb), EmbeddingModelVersion = h.Embedder.ModelVersion, CreatedAt = DateTime.UtcNow };
+            await h.Faces.AddAsync([f]);
+            await h.Persons.SaveLinkAsync(new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f.Id), PersonId = pid, FaceId = f.Id, IsConfirmed = confirmed, State = (int)(confirmed ? FaceAssignmentState.UserConfirmed : FaceAssignmentState.AutomaticMatch) });
+        }
+        return pid;
+    }
+
+    [Fact] public async Task UnrelatedUnconfirmedFace_InOwnGroup_NeverSelfMatchesAt100Percent()
+    {
+        using var h = new Harness([]);
+        // Ann's real, confirmed face, plus a face wrongly merged in unconfirmed that looks nothing like her.
+        var ann = await AddPerson(h, "Ann", ("a1", Unit(1), true), ("a2", Unit(0, 0, 1), false));
+        var found = await Svc(h).FindAsync(ann);
+        // Before the fix, "a2" matched ITSELF at 100% (it was its own prototype). With self-comparison excluded,
+        // it's only scored against Ann's real face — genuinely dissimilar, so it must not appear at all.
+        Assert.DoesNotContain(found, m => m.PhotoId == "a2");
+    }
+
+    [Fact] public async Task GenuineStrongMatch_StillScoresHigh_NotSuppressedBySelfExclusion()
+    {
+        using var h = new Harness([]);
+        var ann = await AddPerson(h, "Ann", ("a1", Unit(1), true));
+        await AddPerson(h, null, ("b1", Unit(1, 0.02f), false));
+        var found = await Svc(h).FindAsync(ann);
+        var m = Assert.Single(found);
+        Assert.True(m.Percent >= PersonMatchService.StrongPercent);
+    }
+
+    [Fact] public async Task TwoUnconfirmedFacesInOwnGroup_StillMatchEachOtherNormally()
+    {
+        using var h = new Harness([]);
+        // Both unconfirmed and genuinely similar: each should still be a candidate from the OTHER's perspective,
+        // not rely on (and not be blocked by excluding) self-comparison.
+        var ann = await AddPerson(h, "Ann", ("a1", Unit(1), true), ("a2", Unit(1, 0.03f), false), ("a3", Unit(1, 0.05f), false));
+        var found = await Svc(h).FindAsync(ann);
+        Assert.Equal(2, found.Count);
+        Assert.All(found, m => Assert.True(m.Percent >= PersonMatchService.StrongPercent));
+    }
+}
+
+public class StorageSizeTests
+{
+    [Theory]
+    [InlineData(0, "0 B")]
+    [InlineData(1023, "1023 B")]
+    [InlineData(1024, "1 KB")]
+    [InlineData(1536, "1.5 KB")]
+    [InlineData(1024 * 1024, "1 MB")]
+    [InlineData(5 * 1024 * 1024, "5 MB")]
+    [InlineData(1024L * 1024 * 1024, "1 GB")]
+    [InlineData(2_500_000_000L, "2.33 GB")]
+    public void FormatBytes_RendersHumanReadableSizes(long bytes, string expected) =>
+        Assert.Equal(expected, StorageSize.FormatBytes(bytes));
+
+    [Fact] public void DirSize_MissingDirectory_ReturnsZero() =>
+        Assert.Equal(0, StorageSize.DirSize(Path.Combine(Path.GetTempPath(), "facevault-missing-" + Guid.NewGuid())));
+
+    [Fact] public void DirSize_SumsFilesRecursively()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "facevault-size-" + Guid.NewGuid());
+        var nested = Path.Combine(root, "nested");
+        Directory.CreateDirectory(nested);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "a.bin"), new byte[100]);
+            File.WriteAllBytes(Path.Combine(nested, "b.bin"), new byte[50]);
+            Assert.Equal(150, StorageSize.DirSize(root));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+}
+
+public class TileSizeScaleTests
+{
+    [Theory]
+    [InlineData(TileSize.Small, 0.78)]
+    [InlineData(TileSize.Medium, 1.0)]
+    [InlineData(TileSize.Large, 1.3)]
+    [InlineData(TileSize.XLarge, 1.65)]
+    public void Multiplier_IsStrictlyIncreasingBySize(TileSize size, double expected) =>
+        Assert.Equal(expected, TileSizeScale.Multiplier(size));
+
+    [Fact] public void Labels_HasOneEntryPerTileSize() =>
+        Assert.Equal(Enum.GetValues<TileSize>().Length, TileSizeScale.Labels.Length);
+
+    [Fact] public void Multiplier_IsMonotonicAcrossAllSizes()
+    {
+        var ordered = Enum.GetValues<TileSize>().Select(TileSizeScale.Multiplier).ToList();
+        Assert.Equal(ordered.OrderBy(m => m), ordered);
+    }
+}
+
+public class AdaptiveGridTests
+{
+    [Theory]
+    [InlineData(1000, 8, 150, 2, 8, 6)]   // (1000+8)/(150+8) = 6.37 -> 6
+    [InlineData(300, 8, 150, 2, 8, 2)]    // narrow phone: clamps up to MinSpan
+    [InlineData(5000, 8, 150, 2, 8, 8)]   // very wide: clamps down to MaxSpan
+    public void ComputeSpan_FitsColumnsAndClamps(double width, double gap, double minItemWidth, int minSpan, int maxSpan, int expected) =>
+        Assert.Equal(expected, AdaptiveGrid.ComputeSpan(width, gap, minItemWidth, minSpan, maxSpan));
+
+    [Fact] public void ComputeSpan_LargerSizeMultiplier_GivesFewerOrEqualColumns()
+    {
+        const double width = 1000, gap = 8, minItemWidth = 150;
+        var small = AdaptiveGrid.ComputeSpan(width, gap, minItemWidth, 2, 12, TileSizeScale.Multiplier(TileSize.Small));
+        var medium = AdaptiveGrid.ComputeSpan(width, gap, minItemWidth, 2, 12, TileSizeScale.Multiplier(TileSize.Medium));
+        var large = AdaptiveGrid.ComputeSpan(width, gap, minItemWidth, 2, 12, TileSizeScale.Multiplier(TileSize.Large));
+        var xlarge = AdaptiveGrid.ComputeSpan(width, gap, minItemWidth, 2, 12, TileSizeScale.Multiplier(TileSize.XLarge));
+        Assert.True(small >= medium);
+        Assert.True(medium >= large);
+        Assert.True(large >= xlarge);
+    }
+
+    [Fact] public void ComputeSpan_NeverBelowOne_EvenWithTinyWidth() =>
+        Assert.True(AdaptiveGrid.ComputeSpan(0, 8, 150, 0, 8) >= 1);
+}
+
+public class PhotoDateTreeTests
+{
+    [Fact] public void Build_GroupsByYearMonthDay_NewestFirst_SkippingEmptyPeriods()
+    {
+        var dates = new[]
+        {
+            new DateTime(2026, 3, 1), new DateTime(2026, 3, 1), new DateTime(2026, 3, 2),
+            new DateTime(2026, 1, 15),
+            new DateTime(2025, 12, 31),
+        };
+        var years = PhotoDateTree.Build(dates);
+        Assert.Equal([2026, 2025], years.Select(y => y.Year));
+        Assert.Equal(4, years[0].Count);
+
+        var marchThenJan = years[0].Months;
+        Assert.Equal([3, 1], marchThenJan.Select(m => m.Month));
+        Assert.Equal(3, marchThenJan[0].Count);
+
+        var marchDays = marchThenJan[0].Days;
+        Assert.Equal([new DateTime(2026, 3, 2), new DateTime(2026, 3, 1)], marchDays.Select(d => d.Date));
+        Assert.Equal(2, marchDays[1].Count);     // two photos on March 1st
+
+        Assert.Single(years[1].Months);
+        Assert.Single(years[1].Months[0].Days);
+    }
+
+    [Fact] public void Build_EmptyInput_ReturnsNoYears() => Assert.Empty(PhotoDateTree.Build([]));
+}
+
+public class PhotoDateRepositoryTests
+{
+    [Fact] public async Task GetFaceDatesAsync_OnlyReturnsPhotosWithFaces_AndGetPhotosByDay_FiltersToThatDay()
+    {
+        using var h = new Harness([]);
+        var withFaces = new PhotoEntity { Id = "p1", DateCreated = new DateTime(2026, 3, 1, 9, 0, 0), FaceCount = 2 };
+        var sameDayLater = new PhotoEntity { Id = "p2", DateCreated = new DateTime(2026, 3, 1, 18, 0, 0), FaceCount = 1 };
+        var otherDay = new PhotoEntity { Id = "p3", DateCreated = new DateTime(2026, 3, 2), FaceCount = 1 };
+        var noFaces = new PhotoEntity { Id = "p4", DateCreated = new DateTime(2026, 3, 1), FaceCount = 0 };
+        await h.Photos.UpsertManyAsync([withFaces, sameDayLater, otherDay, noFaces]);
+
+        var dates = await h.Photos.GetFaceDatesAsync();
+        Assert.Equal(3, dates.Count);     // p4 excluded (no faces)
+
+        var day = await h.Photos.GetPhotosByDayAsync(new DateTime(2026, 3, 1), limit: 50, offset: 0);
+        Assert.Equal(["p2", "p1"], day.Select(p => p.Id));     // newest first, p3/p4 excluded
     }
 }

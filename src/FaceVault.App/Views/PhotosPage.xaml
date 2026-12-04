@@ -9,9 +9,49 @@
     ios:Page.UseSafeArea="True"
     x:DataType="vm:PhotosViewModel"
     Title="Photos">
-    <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="16,12,16,0" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" Margin="16,12,16,0" Style="{StaticResource CenteredContent}">
+            <Label Text="Browse:" VerticalOptions="Center" Style="{StaticResource MutedLabel}" />
+            <ctl:Chip Grid.Column="1" Text="All" IsAccent="{Binding IsBrowseByDate, Converter={StaticResource InvertedBool}}" AutomationId="PhotosBrowseAllChip">
+                <ctl:Chip.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding SetBrowseAllCommand}" />
+                </ctl:Chip.GestureRecognizers>
+            </ctl:Chip>
+            <ctl:Chip Grid.Column="2" Text="Date" IsAccent="{Binding IsBrowseByDate}" AutomationId="PhotosBrowseDateChip">
+                <ctl:Chip.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding SetBrowseByDateCommand}" />
+                </ctl:Chip.GestureRecognizers>
+            </ctl:Chip>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="16,8,16,0" IsVisible="{Binding IsBrowseByDate}" Style="{StaticResource CenteredContent}">
+            <Button Text="‹ Back" Command="{Binding DateBackCommand}" IsVisible="{Binding CanGoBackInDate}" Padding="4,0" BackgroundColor="Transparent" TextColor="{DynamicResource FaceAppAccent}" HorizontalOptions="Start" />
+            <Label Grid.Column="1" Text="{Binding DateBreadcrumb}" Style="{StaticResource SectionLabel}" VerticalOptions="Center" HorizontalOptions="End" />
+        </Grid>
+
+        <Grid Grid.Row="2">
+        <CollectionView ItemsSource="{Binding DateRows}" SelectionMode="None" Margin="16,8,16,0" IsVisible="{Binding ShowDateBrowser}" Style="{StaticResource CenteredContent}">
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:DateRowItem">
+                    <Border StrokeShape="RoundRectangle 10" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" Padding="14,12" Margin="0,0,0,6">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenDateRowCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="{Binding Label}" FontFamily="LatoBold" FontSize="15" />
+                            <Label Grid.Column="1" Text="{Binding Count}" Style="{StaticResource MutedLabel}" VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+            <CollectionView.EmptyView>
+                <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" Text="No photos yet." />
+            </CollectionView.EmptyView>
+        </CollectionView>
+
+    <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="16,12,16,0" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}" IsVisible="{Binding ShowPhotoGrid}">
         <CollectionView.Header>
-            <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
+            <VerticalStackLayout Spacing="12" Padding="0,0,0,12" Style="{StaticResource CenteredContent}">
                 <ctl:PageHeader Title="Photos" Subtitle="{Binding Subtitle}" />
 
                 <Border StrokeShape="RoundRectangle 22" StrokeThickness="1.5" Stroke="{DynamicResource FaceAppHeroBorderBrush}" Background="{DynamicResource FaceAppHeroBrush}" HeightRequest="200" Padding="0">
@@ -83,4 +123,6 @@
             </DataTemplate>
         </CollectionView.ItemTemplate>
     </CollectionView>
+        </Grid>
+    </Grid>
 </ContentPage>

@@ -1,9 +1,14 @@
+using FaceVault.App.Services;
+using FaceVault.Core.Services;
+
 namespace FaceVault.App.Controls;
 
 /// <summary>
 /// Makes a vertical <see cref="GridItemsLayout"/> responsive: whenever the CollectionView is resized, the column
-/// count is recomputed so every tile is at least <see cref="MinItemWidth"/> wide. Wide windows get more columns,
-/// narrow ones fewer (never below <see cref="MinSpan"/>, never above <see cref="MaxSpan"/>).
+/// count is recomputed so every tile is at least <see cref="MinItemWidth"/> wide (scaled by the user's tile-size
+/// setting in <see cref="TileSizeService"/>). Wide windows get more columns, narrow ones fewer (never below
+/// <see cref="MinSpan"/>, never above <see cref="MaxSpan"/>). The column math itself lives in
+/// <see cref="AdaptiveGrid"/> so it can be unit-tested without MAUI.
 /// </summary>
 public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
 {
@@ -13,7 +18,7 @@ public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
 
     private CollectionView? _view;
 
-    /// <summary>Smallest width a tile may shrink to before another column is dropped.</summary>
+    /// <summary>Smallest width a tile may shrink to before another column is dropped (at the Medium tile-size setting).</summary>
     public double MinItemWidth { get => (double)GetValue(MinItemWidthProperty); set => SetValue(MinItemWidthProperty, value); }
     public int MinSpan { get => (int)GetValue(MinSpanProperty); set => SetValue(MinSpanProperty, value); }
     public int MaxSpan { get => (int)GetValue(MaxSpanProperty); set => SetValue(MaxSpanProperty, value); }
@@ -24,12 +29,14 @@ public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
         _view = bindable;
         BindingContext = bindable.BindingContext;
         bindable.SizeChanged += OnSizeChanged;
+        TileSizeService.Changed += Update;
         Update();
     }
 
     protected override void OnDetachingFrom(CollectionView bindable)
     {
         bindable.SizeChanged -= OnSizeChanged;
+        TileSizeService.Changed -= Update;
         _view = null;
         base.OnDetachingFrom(bindable);
     }
@@ -39,9 +46,7 @@ public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
     private void Update()
     {
         if (_view is not { Width: > 0 } view || view.ItemsLayout is not GridItemsLayout grid) return;
-        var gap = grid.HorizontalItemSpacing;
-        var span = (int)Math.Floor((view.Width + gap) / (Math.Max(1, MinItemWidth) + gap));
-        span = Math.Clamp(span, Math.Max(1, MinSpan), Math.Max(MinSpan, MaxSpan));
+        var span = AdaptiveGrid.ComputeSpan(view.Width, grid.HorizontalItemSpacing, MinItemWidth, MinSpan, MaxSpan, TileSizeScale.Multiplier(TileSizeService.Current));
         if (grid.Span != span) grid.Span = span;
     }
 }

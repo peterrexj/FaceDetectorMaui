@@ -12,12 +12,21 @@
     x:DataType="vm:MergeReviewViewModel"
     Title="Same person?">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12" Style="{StaticResource CenteredContent}">
 
         <!-- progress: "2 of 5" -->
         <VerticalStackLayout Spacing="6">
             <Label Text="{Binding StepText}" Style="{StaticResource TitleLabel}" FontSize="16" />
             <ProgressBar Progress="{Binding Progress}" ProgressColor="{DynamicResource FaceAppAccent}" />
+
+            <!-- result of the last merge: undo while it's fresh -->
+            <Border Style="{StaticResource CardStyle}" Padding="12,10" IsVisible="{Binding HasReceipt}" Margin="0,6,0,0" AutomationId="MergeReviewReceipt">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding ReceiptText}" VerticalOptions="Center" FontSize="14" />
+                    <Button Grid.Column="1" Text="Undo" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding UndoCommand}" AutomationId="MergeReviewUndoButton" />
+                    <Button Grid.Column="2" Text="Done" HeightRequest="36" Padding="14,0" Command="{Binding DismissReceiptCommand}" />
+                </Grid>
+            </Border>
         </VerticalStackLayout>
 
         <!-- reviewing a pair -->

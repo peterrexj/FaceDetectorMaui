@@ -19,7 +19,7 @@
             <GridItemsLayout Orientation="Vertical" Span="3" HorizontalItemSpacing="6" VerticalItemSpacing="6" />
         </CollectionView.ItemsLayout>
         <CollectionView.Header>
-            <VerticalStackLayout Spacing="12" Padding="0,12,0,8">
+            <VerticalStackLayout Spacing="12" Padding="0,12,0,8" Style="{StaticResource CenteredContent}">
                 <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPersonBrush}" Padding="16,14">
                     <VerticalStackLayout Spacing="10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
@@ -88,7 +88,10 @@
             </DataTemplate>
         </CollectionView.ItemTemplate>
         <CollectionView.Footer>
-            <Button Text="Remove this person" Style="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" Margin="0,16,0,16" />
+            <VerticalStackLayout Spacing="10" Margin="0,16,0,16" Style="{StaticResource CenteredContent}">
+                <Button Text="Stop tracking this person" Style="{StaticResource SecondaryButton}" Command="{Binding StopTrackingCommand}" AutomationId="PersonStopTrackingButton" />
+                <Button Text="Remove this person" Style="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" />
+            </VerticalStackLayout>
         </CollectionView.Footer>
     </CollectionView>
 </ContentPage>

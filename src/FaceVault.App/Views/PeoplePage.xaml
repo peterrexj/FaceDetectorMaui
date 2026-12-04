@@ -12,13 +12,25 @@
     <Grid RowDefinitions="*,Auto" Padding="16,12,16,0">
         <CollectionView ItemsSource="{Binding People}" SelectionMode="None" RemainingItemsThreshold="8" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
             <CollectionView.Header>
-                <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
+                <VerticalStackLayout Spacing="12" Padding="0,0,0,12" Style="{StaticResource CenteredContent}">
                     <Grid ColumnDefinitions="*,Auto">
                         <ctl:PageHeader Title="People" Subtitle="{Binding Subtitle}" />
                         <Button Grid.Column="1" Text="{Binding MergeMode, Converter={StaticResource MergeText}}" Style="{StaticResource SecondaryButton}"
                                 VerticalOptions="Start" MinimumHeightRequest="38" Padding="14,6" Command="{Binding ToggleMergeCommand}" AutomationId="PeopleMergeToggle"
                                 IsVisible="{Binding IsEmpty, Converter={StaticResource InvertedBool}}" />
                     </Grid>
+
+                    <Button Text="{Binding IgnoredText}" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start" MinimumHeightRequest="36" Padding="14,4"
+                            IsVisible="{Binding HasIgnored}" Command="{Binding OpenIgnoredCommand}" AutomationId="PeopleIgnoredButton" />
+
+                    <!-- result of the last merge: undo while it's fresh -->
+                    <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding HasReceipt}" AutomationId="PeopleMergeReceipt">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <Label Text="{Binding ReceiptText}" VerticalOptions="Center" />
+                            <Button Grid.Column="1" Text="Undo" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding UndoCommand}" AutomationId="PeopleMergeUndoButton" />
+                            <Button Grid.Column="2" Text="Done" HeightRequest="36" Padding="14,0" Command="{Binding DismissReceiptCommand}" />
+                        </Grid>
+                    </Border>
 
                     <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPeopleBrush}" Padding="20,18">
                         <VerticalStackLayout Spacing="14">
@@ -112,10 +124,12 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <Border Grid.Row="1" Style="{StaticResource CardStyle}" IsVisible="{Binding MergeMode}" Margin="0,0,0,8" Padding="12">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" IsVisible="{Binding MergeMode}" Margin="0,0,0,8" Padding="12"
+                MaximumWidthRequest="{StaticResource ContentMaxWidth}" HorizontalOptions="Center">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                 <Label Text="{Binding MergeHint}" VerticalOptions="Center" Style="{StaticResource MutedLabel}" FontSize="14" />
-                <Button Grid.Column="1" Text="Merge" Command="{Binding ConfirmMergeCommand}" AutomationId="PeopleMergeConfirm" />
+                <Button Grid.Column="1" Text="Stop tracking" Style="{StaticResource SecondaryButton}" Command="{Binding StopTrackingSelectedCommand}" AutomationId="PeopleStopTrackingButton" />
+                <Button Grid.Column="2" Text="Merge" Command="{Binding ConfirmMergeCommand}" AutomationId="PeopleMergeConfirm" />
             </Grid>
         </Border>
     </Grid>

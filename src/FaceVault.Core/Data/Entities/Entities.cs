@@ -46,6 +46,8 @@ public sealed class PersonEntity
     public Guid? RepresentativeFaceId { get; set; }
     /// <summary>The face the user picked as this person's main picture. Kept until that face is no longer theirs.</summary>
     public Guid? PrimaryFaceId { get; set; }
+    /// <summary>"Stop tracking": hidden from People and every suggestion, but their faces stay linked so new photos of them don't resurface as unknown people.</summary>
+    public bool IsIgnored { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

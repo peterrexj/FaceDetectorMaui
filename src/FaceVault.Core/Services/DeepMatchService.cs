@@ -67,7 +67,7 @@ public sealed class DeepMatchService(PersonRepository persons, FaceRepository fa
             if (link is { IsConfirmed: true }) confirmedHere.Add(link.PersonId);
         }
 
-        var named = (await persons.GetAllAsync()).Where(p => p.IsNamed && p.DisplayName != null && !confirmedHere.Contains(p.Id)).ToList();
+        var named = (await persons.GetAllAsync()).Where(p => p.IsNamed && !p.IsIgnored && p.DisplayName != null && !confirmedHere.Contains(p.Id)).ToList();
         var q = VectorMath.FromBytes(face.Embedding!);
         var floor = Math.Max(0.2f, options.PossibleMatchThreshold - 0.12f);
         var result = new List<DeepCandidate>();

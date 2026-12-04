@@ -12,7 +12,7 @@
     Shell.TitleColor="{DynamicResource FaceAppFg}"
     x:DataType="vm:UnsortedFacesViewModel"
     Title="Not grouped yet">
-    <Grid RowDefinitions="Auto,*" Padding="16,8,16,0" RowSpacing="10">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,0" RowSpacing="10">
         <Label Text="{Binding Subtitle}" Style="{StaticResource MutedLabel}" FontSize="14" />
         <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
             <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="90" MinSpan="3" MaxSpan="16" /></CollectionView.Behaviors>
@@ -27,15 +27,41 @@
                 <DataTemplate x:DataType="vm:UnsortedFace">
                     <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" HeightRequest="78" Background="{DynamicResource FaceAppSurface}">
                         <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=TapCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Stroke" Value="{DynamicResource FaceAppSuccess}" />
+                                <Setter Property="StrokeThickness" Value="3" />
+                            </DataTrigger>
+                        </Border.Triggers>
                         <Grid>
                             <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
                             <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="22" WidthRequest="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                            <Border WidthRequest="24" HeightRequest="24" StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSuccess}" HorizontalOptions="End" VerticalOptions="Start" Margin="4" IsVisible="{Binding IsSelected}" InputTransparent="True">
+                                <Label Text="✓" FontSize="13" FontAttributes="Bold" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <Border WidthRequest="26" HeightRequest="26" StrokeShape="RoundRectangle 13" StrokeThickness="0" BackgroundColor="#99000000" HorizontalOptions="End" VerticalOptions="End" Margin="4"
+                                    IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=IsPicking}">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=OpenCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="↗" FontSize="14" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
                         </Grid>
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
+
+        <VerticalStackLayout Grid.Row="2" Spacing="8" Padding="0,0,0,12" IsVisible="{Binding IsPicking}" Style="{StaticResource CenteredContent}">
+            <Border Style="{StaticResource CardStyle}" Padding="12,10" IsVisible="{Binding HasReceipt}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding ReceiptText}" VerticalOptions="Center" FontSize="14" />
+                    <Button Grid.Column="1" Text="Undo" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding UndoCommand}" AutomationId="UnsortedUndoButton" />
+                </Grid>
+            </Border>
+            <Button Text="{Binding AddText}" Command="{Binding AddSelectedCommand}" IsVisible="{Binding HasSelection}" AutomationId="UnsortedAddButton" />
+        </VerticalStackLayout>
     </Grid>
 </ContentPage>

@@ -79,7 +79,7 @@ public sealed class MergeSuggestionService(
 
     private async Task<List<Candidate>> LoadAsync(CancellationToken ct)
     {
-        var all = await persons.GetAllAsync();
+        var all = (await persons.GetAllAsync()).Where(p => !p.IsIgnored).ToList();
         var linkSets = new Dictionary<Guid, List<PersonFaceEntity>>();
         foreach (var p in all)
         {

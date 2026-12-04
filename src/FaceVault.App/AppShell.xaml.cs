@@ -9,6 +9,7 @@ public partial class AppShell : Shell
         InitializeComponent();
         Routing.RegisterRoute("photo", typeof(PhotoTagPage));
         Routing.RegisterRoute("person", typeof(PersonPage));
+        Routing.RegisterRoute("ignored", typeof(IgnoredPeoplePage));
         Routing.RegisterRoute("matches", typeof(PersonMatchesPage));
         Routing.RegisterRoute("merge", typeof(MergeReviewPage));
         Routing.RegisterRoute("unsorted", typeof(UnsortedFacesPage));

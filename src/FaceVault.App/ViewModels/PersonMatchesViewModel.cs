@@ -33,14 +33,14 @@ public sealed partial class PersonMatchesViewModel(
 {
     private static readonly int[] Levels = [80, 85, 90];
     private IReadOnlyList<PersonMatch> _found = [];
-    private AcceptReceipt? _receipt;
+    private Func<Task>? _undo;
     private int _generation;
 
     public Guid PersonId { get; private set; }
     public ObservableCollection<MatchFace> Items { get; } = [];
     public ObservableCollection<MatchFace> PrimaryChoices { get; } = [];
     public IReadOnlyList<string> LevelLabels { get; } = Levels.Select(l => $"{l}%+").ToList();
-    [ObservableProperty] private IReadOnlyList<string> tabLabels = ["To confirm", "Possible", "Confirmed"];
+    [ObservableProperty] private IReadOnlyList<string> tabLabels = ["To confirm", "Possible", "Confirmed", "Not them"];
     [ObservableProperty] private int tabIndex;
     [ObservableProperty] private int levelIndex;
     [ObservableProperty] private string title = "";
@@ -50,13 +50,20 @@ public sealed partial class PersonMatchesViewModel(
     [ObservableProperty] private string receiptText = "";
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private bool hasReceipt;
-    [ObservableProperty] private bool showToConfirm = true;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowDecide), nameof(ShowSelectTools))] private bool showToConfirm = true;
     [ObservableProperty] private bool canAccept;
     [ObservableProperty] private bool isEmpty;
     [ObservableProperty] private bool hasPrimaryChoices;
 
-    [ObservableProperty] private bool showPossible;
-    [ObservableProperty] private bool hasSelection;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowDecide), nameof(ShowSelectTools))] private bool showPossible;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowRestore), nameof(ShowSelectTools))] private bool showRejected;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowMove), nameof(ShowSelectTools))] private bool showConfirmed;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowDecide), nameof(ShowRestore), nameof(ShowMove))] private bool hasSelection;
+    public bool ShowDecide => (ShowPossible || ShowToConfirm) && HasSelection;
+    public bool ShowRestore => ShowRejected && HasSelection;
+    public bool ShowMove => ShowConfirmed && HasSelection;
+    public bool ShowSelectTools => ShowPossible || ShowRejected || ShowConfirmed || ShowToConfirm;
+    private int _rejectedCount;
     [ObservableProperty] private string selectionText = "";
     [ObservableProperty] private string acceptSelectedText = "";
     [ObservableProperty] private string selectNearText = "";
@@ -82,6 +89,7 @@ public sealed partial class PersonMatchesViewModel(
         {
             _found = await matches.FindAsync(PersonId, PersonMatchService.MinPercent);
             _confirmedCount = (await persons.GetLinksAsync(PersonId)).Count(l => l.IsConfirmed);
+            _rejectedCount = (await matches.GetRejectedAsync(PersonId)).Count;
             await ShowTabAsync();
         }
         finally { IsBusy = false; }
@@ -98,17 +106,19 @@ public sealed partial class PersonMatchesViewModel(
         var gen = ++_generation;
         ShowToConfirm = TabIndex == 0;
         ShowPossible = TabIndex == 1;
+        ShowConfirmed = TabIndex == 2;
+        ShowRejected = TabIndex == 3;
         var batch = new List<MatchFace>();
         if (ShowToConfirm)
         {
             var strong = Strong;
-            batch = strong.Select(m => new MatchFace { FaceId = m.FaceId, PhotoId = m.PhotoId, Percent = m.Percent }).ToList();
+            batch = strong.Select(m => new MatchFace { FaceId = m.FaceId, PhotoId = m.PhotoId, Percent = m.Percent, CanSelect = true }).ToList();
             CanAccept = batch.Count > 0;
             AcceptText = batch.Count == 1 ? "Accept this face" : $"Accept all {batch.Count:N0}";
             var below = _found.Count - strong.Count;
             Subtitle = batch.Count == 0
                 ? (below > 0 ? $"No match is {MinPercent}% or better. {below:N0} weaker {(below == 1 ? "face is" : "faces are")} still possible." : "")
-                : $"{batch.Count:N0} {(batch.Count == 1 ? "face looks" : "faces look")} like {Title} at {MinPercent}% or better, from any group. Tap one to see its photo.";
+                : $"{batch.Count:N0} {(batch.Count == 1 ? "face looks" : "faces look")} like {Title} at {MinPercent}% or better, from any group. Tap ↗ to see the photo, or tick one to accept/reject it by hand.";
             EmptyText = _found.Count == 0 ? "Nothing waiting. New matches show up here after each scan." : "No faces at this level. Try a lower percentage.";
         }
         else if (ShowPossible)
@@ -121,20 +131,27 @@ public sealed partial class PersonMatchesViewModel(
             Subtitle = batch.Count == 0 ? "" : $"{batch.Count:N0} weaker {(batch.Count == 1 ? "match" : "matches")} (below {MinPercent}%). These may be someone else, so tick the ones that are {Title}. Tap ↗ to see the photo.";
             EmptyText = "No weaker matches to check.";
         }
+        else if (ShowRejected)
+        {
+            batch = (await matches.GetRejectedAsync(PersonId)).Select(f => new MatchFace { FaceId = f.Id, PhotoId = f.PhotoId, CanSelect = true }).ToList();
+            CanAccept = false;
+            Subtitle = batch.Count == 0 ? "" : $"{batch.Count:N0} {(batch.Count == 1 ? "face" : "faces")} you marked as NOT {Title}. Wrong click? Tick them and choose Put back.";
+            EmptyText = "Nothing here. Faces you mark “Not this person” are kept here so you can put them back.";
+        }
         else
         {
             var links = (await persons.GetLinksAsync(PersonId)).Where(l => l.IsConfirmed).Select(l => l.FaceId).ToHashSet();
             var mine = (await faces.GetForPersonAsync(PersonId)).Where(f => links.Contains(f.Id)).ToList();
-            batch = mine.Select(f => new MatchFace { FaceId = f.Id, PhotoId = f.PhotoId }).ToList();
+            batch = mine.Select(f => new MatchFace { FaceId = f.Id, PhotoId = f.PhotoId, CanSelect = true }).ToList();
             CanAccept = false;
-            Subtitle = batch.Count == 0 ? "" : $"{batch.Count:N0} {(batch.Count == 1 ? "face" : "faces")} you've confirmed as {Title}.";
+            Subtitle = batch.Count == 0 ? "" : $"{batch.Count:N0} {(batch.Count == 1 ? "face" : "faces")} you've confirmed as {Title}. Spot a face that isn't them? Tick it and move it to the right person.";
             EmptyText = "Nothing confirmed yet. Accept matches on the “To confirm” tab.";
         }
         if (gen != _generation) return;
         Items.Clear();
         foreach (var b in batch) Items.Add(b);
         IsEmpty = Items.Count == 0;
-        TabLabels = [$"To confirm ({Strong.Count:N0})", $"Possible ({Possible.Count:N0})", $"Confirmed ({_confirmedCount:N0})"];
+        TabLabels = [$"To confirm ({Strong.Count:N0})", $"Possible ({Possible.Count:N0})", $"Confirmed ({_confirmedCount:N0})", $"Not them ({_rejectedCount:N0})"];
         UpdateSelection();
         _ = FillAsync(batch, gen);
     }
@@ -188,7 +205,79 @@ public sealed partial class PersonMatchesViewModel(
             $"Mark {sel.Count:N0} {(sel.Count == 1 ? "face" : "faces")} as NOT {Title}? They won't be suggested for them again.", "Mark", "Cancel");
         if (!ok) return;
         IsBusy = true;
-        try { await matches.RejectAsync(PersonId, sel.Select(s => s.FaceId)); await RefreshAsync(); }
+        try
+        {
+            var receipt = await matches.RejectAsync(PersonId, sel.Select(s => s.FaceId));
+            _undo = () => matches.UndoRejectAsync(receipt);
+            ReceiptText = $"Marked {sel.Count:N0} {(sel.Count == 1 ? "face" : "faces")} as not {Title}.";
+            HasReceipt = true; HasPrimaryChoices = false;
+            await RefreshAsync();
+        }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>"Not them" tab: put wrongly rejected faces back in the running.</summary>
+    [RelayCommand]
+    private async Task RestoreSelectedAsync()
+    {
+        var sel = Selected;
+        if (sel.Count == 0 || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            await matches.RestoreRejectedAsync(PersonId, sel.Select(s => s.FaceId));
+            ReceiptText = $"Put back {sel.Count:N0} {(sel.Count == 1 ? "face" : "faces")}. They'll show up under To confirm or Possible if they look like {Title}.";
+            HasReceipt = true; HasPrimaryChoices = false; _undo = null;
+            await RefreshAsync();
+        }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>For faces the matcher can't link (e.g. a photo taken upside down): pick them yourself.</summary>
+    [RelayCommand]
+    private Task AddByHandAsync()
+        => Shell.Current.GoToAsync("unsorted", new Dictionary<string, object> { ["personId"] = PersonId.ToString() });
+
+    /// <summary>"Confirmed" tab: fix a wrongly grouped/merged face by moving it to a new or existing person — works any
+    /// time, not just right after a merge.</summary>
+    [RelayCommand]
+    private async Task MoveSelectedAsync()
+    {
+        var sel = Selected;
+        if (sel.Count == 0 || IsBusy) return;
+        var choice = await Shell.Current.DisplayActionSheet($"Move {sel.Count} {(sel.Count == 1 ? "face" : "faces")} to…", "Cancel", null, "A new person", "An existing person…");
+        if (choice is null or "Cancel") return;
+
+        Guid? target = null; string? newName = null; string destinationTitle;
+        if (choice == "A new person")
+        {
+            newName = await Shell.Current.DisplayPromptAsync("New person", "Name them now, or leave blank to name later.", "Create", "Cancel", placeholder: "Name");
+            if (newName == null) return;
+            destinationTitle = string.IsNullOrWhiteSpace(newName) ? "a new person" : newName.Trim();
+        }
+        else
+        {
+            var named = (await persons.GetSummariesAsync()).Where(p => p.IsNamed && p.Id != PersonId).OrderBy(p => p.DisplayName).ToList();
+            if (named.Count == 0)
+            {
+                await Shell.Current.DisplayAlertAsync("No one to move to", "Name another person first, or move them to a new person instead.", "OK");
+                return;
+            }
+            var pick = await Shell.Current.DisplayActionSheet("Move to…", "Cancel", null, named.Select(p => p.DisplayName!).ToArray());
+            if (pick is null or "Cancel") return;
+            var person = named.First(p => p.DisplayName == pick);
+            target = person.Id; destinationTitle = person.DisplayName!;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var receipt = await people.SplitFacesAsync(PersonId, sel.Select(s => s.FaceId), target, newName);
+            _undo = () => people.UndoSplitAsync(receipt);
+            ReceiptText = $"Moved {sel.Count:N0} {(sel.Count == 1 ? "face" : "faces")} to {destinationTitle}.";
+            HasReceipt = true; HasPrimaryChoices = false;
+            await RefreshAsync();
+        }
         finally { IsBusy = false; }
     }
 
@@ -207,8 +296,9 @@ public sealed partial class PersonMatchesViewModel(
         IsBusy = true;
         try
         {
-            _receipt = await matches.AcceptAsync(PersonId, toAccept);
-            var n = _receipt.FaceIds.Count;
+            var receipt = await matches.AcceptAsync(PersonId, toAccept);
+            _undo = () => matches.UndoAsync(receipt);
+            var n = receipt.FaceIds.Count;
             ReceiptText = $"Confirmed {n:N0} {(n == 1 ? "face" : "faces")} as {Title}.";
             HasReceipt = true;
             await LoadPrimaryChoicesAsync();
@@ -243,18 +333,18 @@ public sealed partial class PersonMatchesViewModel(
     [RelayCommand]
     private async Task UndoAsync()
     {
-        if (_receipt is not { } r || IsBusy) return;
+        if (_undo is not { } undo || IsBusy) return;
         IsBusy = true;
         try
         {
-            await matches.UndoAsync(r);
-            _receipt = null; HasReceipt = false; HasPrimaryChoices = false;
+            await undo();
+            _undo = null; HasReceipt = false; HasPrimaryChoices = false;
             await RefreshAsync();
         }
         finally { IsBusy = false; }
     }
 
-    [RelayCommand] private void DismissReceipt() { HasReceipt = false; HasPrimaryChoices = false; _receipt = null; }
+    [RelayCommand] private void DismissReceipt() { HasReceipt = false; HasPrimaryChoices = false; _undo = null; }
 
     [RelayCommand]
     private Task OpenAsync(MatchFace item)

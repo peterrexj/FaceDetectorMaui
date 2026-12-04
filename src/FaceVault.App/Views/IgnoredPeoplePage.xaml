@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.IgnoredPeoplePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:IgnoredPeopleViewModel"
+    Title="Stopped tracking">
+    <Grid RowDefinitions="Auto,*" Padding="16,8,16,0" RowSpacing="10">
+        <Label Text="These people are hidden from People and suggestions. New photos of them are still filed under them quietly." Style="{StaticResource MutedLabel}" FontSize="14" />
+        <CollectionView Grid.Row="1" ItemsSource="{Binding People}" SelectionMode="None" Style="{StaticResource CenteredContent}">
+            <CollectionView.ItemsLayout><LinearItemsLayout Orientation="Vertical" ItemSpacing="8" /></CollectionView.ItemsLayout>
+            <CollectionView.EmptyView>
+                <Label Text="Nobody is hidden." Style="{StaticResource MutedLabel}" HorizontalOptions="Center" Margin="0,40" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:PersonItem">
+                    <Border Style="{StaticResource CardStyle}" Padding="12">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border StrokeShape="RoundRectangle 28" StrokeThickness="0" WidthRequest="56" HeightRequest="56" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="16" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" />
+                            </VerticalStackLayout>
+                            <Button Grid.Column="2" Text="Track again" HeightRequest="38" Padding="14,0"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:IgnoredPeopleViewModel}}, Path=TrackAgainCommand}" CommandParameter="{Binding .}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</ContentPage>

@@ -36,7 +36,12 @@ public sealed partial class PeopleViewModel(
     [ObservableProperty] private bool isEmpty = true;
     [ObservableProperty] private bool mergeMode;
     [ObservableProperty] private string subtitle = "";
-    [ObservableProperty] private string mergeHint = "Select two or more people to merge";
+    [ObservableProperty] private string mergeHint = "Select people to merge or stop tracking";
+    [ObservableProperty] private bool hasIgnored;
+    [ObservableProperty] private string ignoredText = "";
+    [ObservableProperty] private bool hasReceipt;
+    [ObservableProperty] private string receiptText = "";
+    private Func<Task>? _undo;
 
     // "Found x" banner: shown while checking (with x/y progress) and when matches were found.
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowBanner), nameof(ShowNextSteps))] private bool isChecking;
@@ -70,6 +75,9 @@ public sealed partial class PeopleViewModel(
         await LoadMoreAsync();
         var ungrouped = await faces.CountUnassignedAsync();
         HasUngrouped = ungrouped > 0;
+        var ignoredCount = (await persons.GetSummariesAsync(ignored: true)).Count(x => x.FaceCount > 0);
+        HasIgnored = ignoredCount > 0;
+        IgnoredText = $"Stopped tracking ({ignoredCount:N0})";
         PeopleTotalInt = _all.Count;
         PeopleCount = _all.Count.ToString("N0"); NamedCount = (_all.Count - unnamed).ToString("N0"); ToNameCount = (unnamed + ungrouped).ToString("N0"); UnnamedCount = unnamed.ToString("N0"); UngroupedCount = ungrouped.ToString("N0");
         HasToName = unnamed > 0 || ungrouped > 0;
@@ -177,7 +185,23 @@ public sealed partial class PeopleViewModel(
     {
         MergeMode = !MergeMode;
         foreach (var p in People) p.IsChecked = false;
-        MergeHint = "Select two or more people to merge";
+        MergeHint = "Select people to merge or stop tracking";
+    }
+
+    [RelayCommand] private Task OpenIgnoredAsync() => Shell.Current.GoToAsync("ignored");
+
+    /// <summary>Hide the ticked people everywhere (people list, suggestions, naming). Reversible from "Stopped tracking".</summary>
+    [RelayCommand]
+    private async Task StopTrackingSelectedAsync()
+    {
+        var chosen = People.Where(p => p.IsChecked).ToList();
+        if (chosen.Count == 0) { MergeHint = "Tick the people you don't want to track"; return; }
+        var ok = await Shell.Current.DisplayAlertAsync("Stop tracking",
+            $"Hide {chosen.Count:N0} {(chosen.Count == 1 ? "person" : "people")} from People and suggestions? New photos of them are quietly filed under them. You can undo this from “Stopped tracking”.", "Stop tracking", "Cancel");
+        if (!ok) return;
+        await personService.SetIgnoredAsync(chosen.Select(c => c.Id), true);
+        MergeMode = false;
+        await LoadAsync();
     }
 
     [RelayCommand]
@@ -187,11 +211,26 @@ public sealed partial class PeopleViewModel(
         if (chosen.Count < 2) { MergeHint = "Pick at least two people"; return; }
         // Keep the named one (or the first) as the survivor.
         var target = chosen.FirstOrDefault(c => c.IsNamed) ?? chosen[0];
+        var sources = chosen.Where(c => c != target).ToList();
         var ok = await Shell.Current.DisplayAlertAsync("Merge people",
             $"Merge {chosen.Count} people into “{target.Title}”?", "Merge", "Cancel");
         if (!ok) return;
-        await personService.MergeAsync(target.Id, chosen.Where(c => c != target).Select(c => c.Id));
+        var receipt = await personService.MergeAsync(target.Id, sources.Select(c => c.Id));
         MergeMode = false;
         await LoadAsync();
+        _undo = () => personService.UndoMergeAsync(receipt);
+        ReceiptText = $"Merged {sources.Count + 1} people into “{target.Title}”.";
+        HasReceipt = true;
     }
+
+    [RelayCommand]
+    private async Task UndoAsync()
+    {
+        if (_undo is not { } undo) return;
+        _undo = null; HasReceipt = false;
+        await undo();
+        await LoadAsync();
+    }
+
+    [RelayCommand] private void DismissReceipt() { HasReceipt = false; _undo = null; }
 }

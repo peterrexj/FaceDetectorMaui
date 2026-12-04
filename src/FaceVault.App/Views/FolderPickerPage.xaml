@@ -11,7 +11,7 @@
     Shell.TitleColor="{DynamicResource FaceAppFg}"
     x:DataType="vm:FolderPickerViewModel"
     Title="Choose folders">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="10">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="10" Style="{StaticResource CenteredContent}">
         <Border Style="{StaticResource TileStyle}" Padding="14,10" IsVisible="{Binding HasFolders}">
             <Grid ColumnDefinitions="*,Auto">
                 <VerticalStackLayout VerticalOptions="Center">

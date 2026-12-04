@@ -31,6 +31,11 @@ public sealed partial class PhotoItem : ObservableObject
     public bool IsLoading => Thumbnail == null && !Failed;
 }
 
+public enum DateLevel { Years, Months, Days }
+
+/// <summary>One row in the year/month/day browser: a year, a month within a year, or a specific day.</summary>
+public sealed record DateRowItem(string Label, int Count, DateLevel Level, int Year, int Month, DateTime Day);
+
 public sealed partial class PhotosViewModel(
     PhotoRepository photos, PhotoImageService images, IPhotoLibrary library, FaceRepository faces, PersonRepository persons) : ObservableObject
 {
@@ -65,6 +70,94 @@ public sealed partial class PhotosViewModel(
     }
     private bool _allLoaded, _loadingMore;
     private CancellationTokenSource? _thumbCts;
+
+    // --- Browse by date: a year → month → day drill-down, built from FaceVault.Core.Models.PhotoDateTree. ---
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowPhotoGrid), nameof(ShowDateBrowser), nameof(CanGoBackInDate))] private bool isBrowseByDate;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowPhotoGrid), nameof(ShowDateBrowser), nameof(CanGoBackInDate))] private int? selectedYear;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowPhotoGrid), nameof(ShowDateBrowser), nameof(CanGoBackInDate))] private int? selectedMonth;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowPhotoGrid), nameof(ShowDateBrowser), nameof(CanGoBackInDate))] private DateTime? selectedDay;
+    [ObservableProperty] private string dateBreadcrumb = "Date";
+    public ObservableCollection<DateRowItem> DateRows { get; } = [];
+    private IReadOnlyList<Core.Models.YearBucket> _yearBuckets = [];
+    public bool ShowDateBrowser => IsBrowseByDate && SelectedDay == null;
+    public bool ShowPhotoGrid => !IsBrowseByDate || SelectedDay != null;
+    public bool CanGoBackInDate => IsBrowseByDate && (SelectedYear != null || SelectedDay != null);
+
+    [RelayCommand]
+    private async Task SetBrowseAllAsync()
+    {
+        IsBrowseByDate = false; SelectedYear = null; SelectedMonth = null; SelectedDay = null;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task SetBrowseByDateAsync()
+    {
+        IsBrowseByDate = true;
+        _yearBuckets = Core.Models.PhotoDateTree.Build(await photos.GetFaceDatesAsync());
+        ShowYears();
+    }
+
+    private static string MonthName(int m) => new DateTime(2000, m, 1).ToString("MMMM");
+
+    private void ShowYears()
+    {
+        SelectedYear = null; SelectedMonth = null; SelectedDay = null;
+        DateBreadcrumb = "Date";
+        DateRows.Clear();
+        foreach (var y in _yearBuckets) DateRows.Add(new DateRowItem(y.Year.ToString(), y.Count, DateLevel.Years, y.Year, 0, default));
+    }
+
+    private void ShowMonths(int year)
+    {
+        SelectedYear = year; SelectedMonth = null; SelectedDay = null;
+        DateBreadcrumb = year.ToString();
+        var yb = _yearBuckets.First(y => y.Year == year);
+        DateRows.Clear();
+        foreach (var m in yb.Months) DateRows.Add(new DateRowItem(MonthName(m.Month), m.Count, DateLevel.Months, year, m.Month, default));
+    }
+
+    private void ShowDays(int year, int month)
+    {
+        SelectedYear = year; SelectedMonth = month; SelectedDay = null;
+        DateBreadcrumb = $"{MonthName(month)} {year}";
+        var mb = _yearBuckets.First(y => y.Year == year).Months.First(m => m.Month == month);
+        DateRows.Clear();
+        foreach (var d in mb.Days) DateRows.Add(new DateRowItem(d.Date.ToString("MMM d"), d.Count, DateLevel.Days, year, month, d.Date));
+    }
+
+    [RelayCommand]
+    private async Task OpenDateRowAsync(DateRowItem row)
+    {
+        switch (row.Level)
+        {
+            case DateLevel.Years: ShowMonths(row.Year); break;
+            case DateLevel.Months: ShowDays(row.Year, row.Month); break;
+            case DateLevel.Days:
+                SelectedDay = row.Day;
+                DateBreadcrumb = row.Day.ToString("MMMM d, yyyy");
+                await LoadDayPhotosAsync(row.Day);
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void DateBack()
+    {
+        if (SelectedDay != null) ShowDays(SelectedYear!.Value, SelectedMonth!.Value);
+        else if (SelectedMonth != null) ShowMonths(SelectedYear!.Value);
+        else if (SelectedYear != null) ShowYears();
+    }
+
+    private async Task LoadDayPhotosAsync(DateTime day)
+    {
+        var list = await photos.GetPhotosByDayAsync(day, limit: 1000, offset: 0);
+        var resolution = await photos.GetResolutionAsync();
+        Items.Clear();
+        foreach (var p in list) Items.Add(Make(p, resolution));
+        _allLoaded = true;     // a single day is never paged further
+        _ = FillThumbnailsAsync();
+    }
 
     /// <summary>
     /// Shows the first page (or as many as were already loaded) and refreshes it IN PLACE, so coming back from a photo

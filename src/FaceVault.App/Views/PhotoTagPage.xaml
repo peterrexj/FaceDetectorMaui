@@ -13,8 +13,8 @@
     x:DataType="vm:PhotoTagViewModel"
     Title="Tag faces">
 
-    <!-- Nothing floats over anything else: header / photo (fills the rest) / face strip / naming panel. -->
-    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10" Padding="16,8,16,12">
+    <!-- Nothing floats over anything else: header / photo / face strip + naming panel (scrolls if it doesn't fit, e.g. landscape). -->
+    <Grid RowDefinitions="Auto,3*,2*" RowSpacing="10" Padding="16,8,16,12">
 
         <!-- Progress + status -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
@@ -44,8 +44,11 @@
             </Border>
         </Grid>
 
-        <!-- Face strip: one tile per face; tap to select, mirrors the badges on the photo -->
-        <VerticalStackLayout Grid.Row="2" Spacing="6" IsVisible="{Binding ShowTagging}">
+        <!-- Face strip + naming panel: a ScrollView so a tall naming panel (long "already named" list, wrapped suggestions)
+             never pushes the Save/Skip buttons off-screen, e.g. in landscape. -->
+        <ScrollView Grid.Row="2">
+        <VerticalStackLayout Spacing="10">
+        <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowTagging}">
             <Border Style="{StaticResource TileStyle}" IsVisible="{Binding ModelMissing}" Padding="10">
                 <Label Style="{StaticResource MutedLabel}" FontSize="12" TextColor="{DynamicResource FaceAppWarning}"
                        Text="Faces were found but couldn't be matched (recognition model unavailable, or faces too small/blurry). You can still name them." />
@@ -109,7 +112,7 @@
         </VerticalStackLayout>
 
         <!-- Naming panel for the selected face: part of the layout, never covers the photo or strip -->
-        <Border Grid.Row="3" Style="{StaticResource TileStyle}" Padding="14,12" IsVisible="{Binding ShowEditor}">
+        <Border Style="{StaticResource TileStyle}" Padding="14,12" IsVisible="{Binding ShowEditor}">
             <VerticalStackLayout Spacing="10">
                 <!-- Magnified crop of the selected face, so tiny / distant faces are easy to recognise -->
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -152,11 +155,13 @@
         </Border>
 
         <!-- Everything resolved: no editor, just a calm confirmation. Tap any face above to change it. -->
-        <Border Grid.Row="3" Style="{StaticResource TileStyle}" Padding="14,16" IsVisible="{Binding ShowDone}" AutomationId="PhotoAllDoneCard">
+        <Border Style="{StaticResource TileStyle}" Padding="14,16" IsVisible="{Binding ShowDone}" AutomationId="PhotoAllDoneCard">
             <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
                 <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="17" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppSuccess}" />
                 <Label Text="Tap a face to change its name." Style="{StaticResource MutedLabel}" FontSize="13" HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
         </Border>
+        </VerticalStackLayout>
+        </ScrollView>
     </Grid>
 </ContentPage>
