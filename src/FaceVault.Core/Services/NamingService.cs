@@ -14,17 +14,19 @@ public sealed record NamingResult(NamingOutcome Outcome, Guid PersonId, Guid? Fa
 /// Builds the "who is this?" queue — unnamed people first (most photos first), then faces that weren't grouped with anyone —
 /// and applies a typed name. A name that already belongs to someone merges into that person instead of creating a duplicate.
 /// </summary>
-public sealed class NamingService(PersonRepository persons, FaceRepository faces, PersonService personService, TaggingService tagging)
+public sealed class NamingService(PersonRepository persons, FaceRepository faces, PersonService personService, TaggingService tagging, FreeTierService? gate = null)
 {
     public const int MaxUngrouped = 60;
 
     public async Task<List<NamingItem>> BuildQueueAsync()
     {
         var queue = new List<NamingItem>();
-        foreach (var s in (await persons.GetSummariesAsync()).Where(s => !s.IsNamed && s.FaceCount > 0).OrderByDescending(s => s.PhotoCount))
+        var unlocked = gate == null ? null : await gate.UnlockedPeopleAsync();
+        foreach (var s in (await persons.GetSummariesAsync()).Where(s => !s.IsNamed && s.FaceCount > 0 && (unlocked == null || unlocked.Contains(s.Id))).OrderByDescending(s => s.PhotoCount))
             queue.Add(new NamingItem(s.Id, null, null));
-        foreach (var f in await faces.GetUnassignedAsync(MaxUngrouped))
-            queue.Add(new NamingItem(null, f.Id, f.PhotoId));
+        if (gate == null || gate.IsPremium)
+            foreach (var f in await faces.GetUnassignedAsync(MaxUngrouped))
+                queue.Add(new NamingItem(null, f.Id, f.PhotoId));
         return queue;
     }
 

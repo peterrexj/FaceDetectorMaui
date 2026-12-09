@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FaceVault — Home dashboard mockup</title>
+<style>
+  :root{--bg:#0A1A20;--fg:#E6F1F5;--muted:#8FA3B3;--accent:#5EEAD4;--accentFg:#06231F;--surface:#102832;--tile:#0A222B;--border:#2C5663;--warn:#F2B665;--ok:#6FD6A0;--danger:#E57373;--tint:#5EEAD426}
+  *{box-sizing:border-box}
+  body{margin:0;background:#05090b;color:var(--fg);font-family:-apple-system,"Segoe UI",Lato,sans-serif;padding:32px}
+  h1{font-size:22px;margin:0 0 6px}.intro{color:var(--muted);max-width:980px;margin:0 0 28px;line-height:1.5;font-size:14px}
+  .pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+  .label{font-size:11px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin:0 0 6px}
+  .device{background:var(--bg);border:10px solid #1b1f22;border-radius:28px;overflow:hidden;position:relative}
+  .ipad{width:1180px;height:860px}.phone{width:390px;height:860px}
+  .content{position:absolute;inset:0 0 64px 0;overflow:hidden;padding:20px 24px}
+  .phone .content{padding:16px}
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;justify-content:center;gap:30px;align-items:center;border-top:1px solid #13262e;font-size:11px;color:var(--muted)}
+  .tabbar span.on{color:var(--accent);background:#17323b;padding:8px 16px;border-radius:18px}
+  .phone .tabbar{gap:14px}
+  .row{display:flex;align-items:center;gap:10px}.spread{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .title{font-size:28px;font-weight:700;margin:0}.sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+  .pill{padding:6px 12px;border-radius:14px;background:var(--surface);font-size:12px;font-weight:600;white-space:nowrap}
+  .pill.ok{background:#6FD6A026;color:var(--ok)}
+  .btn{padding:9px 16px;border-radius:12px;background:var(--accent);color:var(--accentFg);font-weight:700;font-size:13px;white-space:nowrap}
+  .btn2{padding:9px 16px;border-radius:12px;background:var(--tint);color:var(--accent);font-weight:700;font-size:13px;white-space:nowrap}
+  .sec{font-size:11px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:20px 0 8px;display:flex;justify-content:space-between}
+  .sec a{color:var(--accent);letter-spacing:0;font-weight:600;font-size:12px}
+  .card{border:1px solid var(--border);border-radius:18px;padding:14px 16px;background:linear-gradient(135deg,#13303A,#1B3F4B)}
+  .plain{border:1px solid var(--border);border-radius:16px;padding:14px;background:var(--surface)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .phone .stats{grid-template-columns:repeat(2,1fr)}
+  .stat{border-radius:16px;padding:14px;background:linear-gradient(135deg,#2B5568,#3A3470)}
+  .stat b{display:block;font-size:26px}.stat small{color:#cfe0e8;font-size:12px}
+  .need{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:14px;padding:10px 14px;background:var(--surface);margin-bottom:8px}
+  .need .dot{width:34px;height:34px;border-radius:10px;background:var(--tint);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:16px}
+  .need div.t{flex:1;font-size:14px;font-weight:700}.need div.t small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:1px}
+  .need .go{color:var(--accent);font-size:20px}
+  .favrow{display:flex;gap:14px;overflow:hidden}
+  .fav{width:84px;text-align:center;flex:none}
+  .av{width:72px;height:72px;border-radius:50%;margin:0 auto 6px;background:linear-gradient(135deg,#5EEAD4,#8B7CF6);padding:3px;position:relative}
+  .av div{width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#2b5568,#3a3470)}
+  .av:nth-child(even) div{background:linear-gradient(135deg,#7c4a3a,#352a55)}
+  .av i{position:absolute;right:-2px;top:-2px;font-style:normal;background:var(--warn);color:#2b1a00;width:20px;height:20px;border-radius:50%;font-size:12px;line-height:20px;text-align:center}
+  .fav b{font-size:12px;display:block}.fav small{color:var(--muted);font-size:11px}
+  .add .av{background:none;border:2px dashed var(--border)}.add .av div{background:none;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:26px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.phone .two{grid-template-columns:1fr}
+  .top{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px}
+  .top .av{width:34px;height:34px;margin:0;padding:2px}.top .bar{flex:1;height:6px;border-radius:3px;background:#1a3540;overflow:hidden}.top .bar span{display:block;height:100%;background:var(--accent)}
+  .top small{color:var(--muted);width:56px;text-align:right}
+  .photos{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.phone .photos{grid-template-columns:repeat(3,1fr)}
+  .ph{border-radius:10px;height:96px;background:linear-gradient(135deg,#2b5568,#3a3470);position:relative}
+  .ph:nth-child(3n){background:linear-gradient(135deg,#7c4a3a,#352a55)}.ph:nth-child(4n){background:linear-gradient(135deg,#1f6b63,#17304f)}
+  .ph em{position:absolute;left:5px;bottom:5px;font-style:normal;font-size:10px;font-weight:700;background:var(--accent);color:var(--accentFg);padding:2px 6px;border-radius:7px}
+  .skel{height:10px;border-radius:5px;background:#17323b;margin:6px 0}
+  .bar2{height:8px;border-radius:4px;background:#1a3540;overflow:hidden;margin:8px 0 4px}.bar2 span{display:block;height:100%;background:var(--ok)}
+  .note{max-width:1180px;color:var(--muted);font-size:13px;line-height:1.55;margin:30px 0 0}.note b{color:var(--fg)}
+  .note li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Home dashboard — proposed layout</h1>
+<p class="intro">New first tab (Home · Photos · People · Scan · Settings). The app opens here. Everything is read from data the app already has; favourites are people you star. Sections load top-down, each with a skeleton so the page is usable immediately.</p>
+
+<div class="pair">
+ <div>
+  <div class="label">iPad / wide (≥ 900)</div>
+  <div class="device ipad"><div class="content">
+   <div class="spread">
+     <div><p class="title">Good evening</p><p class="sub">Here's what's happening in your library</p></div>
+     <div class="row"><span class="pill ok">✓ Scan up to date</span><span class="btn2">Scan now</span></div>
+   </div>
+
+   <div class="stats" style="margin-top:16px">
+     <div class="stat"><b>709</b><small>photos with faces</small></div>
+     <div class="stat"><b>398</b><small>people</small></div>
+     <div class="stat"><b>2,281</b><small>faces found</small></div>
+     <div class="stat"><b>1 / 398</b><small>named · <span style="color:var(--accent)">395 to go</span></small></div>
+   </div>
+
+   <div class="two" style="margin-top:4px">
+    <div>
+      <div class="sec"><span>NEEDS YOU</span></div>
+      <div class="need"><div class="dot">✎</div><div class="t">Name 395 people<small>Start with the most-photographed</small></div><div class="go">›</div></div>
+      <div class="need"><div class="dot">✓</div><div class="t">1 likely match to confirm<small>Faces matched to people you named</small></div><div class="go">›</div></div>
+      <div class="need"><div class="dot">◌</div><div class="t">613 faces not grouped yet<small>Open and sort them</small></div><div class="go">›</div></div>
+      <div class="need"><div class="dot">⧉</div><div class="t">Look for duplicates<small>Not checked yet</small></div><div class="go">›</div></div>
+    </div>
+    <div>
+      <div class="sec"><span>FAVOURITES</span><a>Manage</a></div>
+      <div class="favrow">
+        <div class="fav"><div class="av"><div></div><i>★</i></div><b>Mat</b><small>61 photos</small></div>
+        <div class="fav"><div class="av"><div></div><i>★</i></div><b>Sara</b><small>3 photos</small></div>
+        <div class="fav"><div class="av"><div></div><i>★</i></div><b>Priya</b><small>14 photos</small></div>
+        <div class="fav"><div class="av"><div></div><i>★</i></div><b>Tom</b><small>9 photos</small></div>
+        <div class="fav add"><div class="av"><div>＋</div></div><b>Add</b><small>favourite</small></div>
+      </div>
+      <div class="sec"><span>MOST PHOTOGRAPHED</span><a>All people</a></div>
+      <div class="plain" style="padding:6px 14px">
+        <div class="top"><div class="av"><div></div></div><b style="width:90px">Mat</b><div class="bar"><span style="width:100%"></span></div><small>61</small></div>
+        <div class="top"><div class="av"><div></div></div><b style="width:90px">Person 2</b><div class="bar"><span style="width:28%"></span></div><small>17</small></div>
+        <div class="top"><div class="av"><div></div></div><b style="width:90px">Person 3</b><div class="bar"><span style="width:23%"></span></div><small>14</small></div>
+        <div class="top"><div class="av"><div></div></div><b style="width:90px">Person 4</b><div class="bar"><span style="width:21%"></span></div><small>13</small></div>
+      </div>
+    </div>
+   </div>
+
+   <div class="sec"><span>RECENT PHOTOS</span><a>See all photos</a></div>
+   <div class="photos">
+     <div class="ph"><em>2 faces</em></div><div class="ph"><em>1 face</em></div><div class="ph"><em>4 faces</em></div><div class="ph"><em>1 face</em></div><div class="ph"><em>3 faces</em></div>
+   </div>
+
+   <div class="sec"><span>LIBRARY HEALTH</span></div>
+   <div class="plain row" style="gap:30px">
+     <div style="flex:1"><small class="muted">Named</small><div class="bar2"><span style="width:1%"></span></div><small class="muted">1 of 398 people</small></div>
+     <div style="flex:1"><small class="muted">Storage used by FaceVault</small><div class="bar2"><span style="width:18%;background:var(--accent)"></span></div><small class="muted">186 MB · mostly face pictures</small></div>
+   </div>
+  </div><div class="tabbar"><span class="on">⌂ Home</span><span>Photos</span><span>People</span><span>Scan</span><span>Settings</span></div></div>
+ </div>
+
+ <div>
+  <div class="label">Phone</div>
+  <div class="device phone"><div class="content">
+   <p class="title" style="font-size:24px">Good evening</p><p class="sub">Here's what's happening</p>
+   <div class="row" style="margin:10px 0 12px"><span class="pill ok">✓ Scan up to date</span></div>
+   <div class="stats">
+     <div class="stat"><b>709</b><small>photos with faces</small></div>
+     <div class="stat"><b>398</b><small>people</small></div>
+     <div class="stat"><b>2,281</b><small>faces</small></div>
+     <div class="stat"><b>1</b><small>named · 395 to go</small></div>
+   </div>
+   <div class="sec"><span>NEEDS YOU</span></div>
+   <div class="need"><div class="dot">✎</div><div class="t">Name 395 people<small>Start with the most photographed</small></div><div class="go">›</div></div>
+   <div class="need"><div class="dot">✓</div><div class="t">1 likely match to confirm</div><div class="go">›</div></div>
+   <div class="sec"><span>FAVOURITES</span></div>
+   <div class="favrow">
+     <div class="fav"><div class="av"><div></div><i>★</i></div><b>Mat</b></div>
+     <div class="fav"><div class="av"><div></div><i>★</i></div><b>Sara</b></div>
+     <div class="fav"><div class="av"><div></div><i>★</i></div><b>Priya</b></div>
+     <div class="fav add"><div class="av"><div>＋</div></div><b>Add</b></div>
+   </div>
+   <div class="sec"><span>RECENT PHOTOS</span><a>See all</a></div>
+   <div class="photos"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
+  </div><div class="tabbar"><span class="on">⌂ Home</span><span>Photos</span><span>People</span><span>Scan</span><span>⚙</span></div></div>
+ </div>
+</div>
+
+<div class="note">
+ <b>How it works</b>
+ <ul>
+  <li><b>Needs you</b> shows only items that apply (zero-count rows are hidden); each row opens the existing screen (Name people, Confirm matches, Not grouped yet, Same person?). If nothing needs attention it shows "You're all caught up ✓".</li>
+  <li><b>Favourites:</b> star a person from their page or the ⋯ menu on People. Starred people appear here and sort first on People. "＋ Add" opens a picker. Empty state: "Star people you care about to see them here."</li>
+  <li><b>Most photographed:</b> top 4 named-or-not people by photo count, bar = share of the top person.</li>
+  <li><b>Recent photos:</b> newest photos that contain faces; tap one to open it in Tag faces.</li>
+  <li><b>Library health:</b> named share and storage (reuses the Settings numbers).</li>
+  <li><b>Loading:</b> numbers and each section show skeleton placeholders first and fill in as they arrive; leaving the page cancels loading (same as the other pages). Nothing here starts a scan or duplicate check by itself.</li>
+  <li><b>Scan pill:</b> "Scanning… 42%" while a scan runs (tap to open Scan), "N new photos to scan" when the library has grown, otherwise "Scan up to date".</li>
+ </ul>
+</div>
+</body>
+</html>

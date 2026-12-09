@@ -23,7 +23,7 @@ public sealed class MergeCard
 /// "2 of 5" counter and ends with a summary. Nothing merges without a tap.
 /// </summary>
 public sealed partial class MergeReviewViewModel(
-    MergeSuggestionService suggestions, PersonService personService, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs) : ObservableObject
+    MergeSuggestionService suggestions, PersonService personService, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs) : BusyViewModel
 {
     private readonly List<MergeSuggestion> _queue = [];
     private int _merged, _separate, _skipped;
@@ -126,6 +126,7 @@ public sealed partial class MergeReviewViewModel(
                 if (_queue[i].AId == _queue[i].BId || _queue.Take(i).Any(o => SamePair(o, _queue[i]))) { _queue.RemoveAt(i); _total--; }
             await NextAsync();
         }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         finally { IsBusy = false; }
     }
 

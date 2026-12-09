@@ -7,7 +7,19 @@ namespace FaceVault.Core.Services;
 /// </summary>
 public static class MatchScale
 {
-    private static readonly (float Cos, float Pct)[] Points = [(0.20f, 0), (0.42f, 50), (0.55f, 80), (0.75f, 100)];
+    private static (float Cos, float Pct)[] Points = [(0.20f, 0), (0.42f, 50), (0.55f, 80), (0.75f, 100)];
+
+    /// <summary>Cosine at or above which a match is shown as "very close" / "close". Follow the active model (<see cref="Configure"/>).</summary>
+    public static float StrongCosine { get; private set; } = 0.55f;
+    public static float CloseCosine { get; private set; } = 0.48f;
+
+    /// <summary>Re-anchors the display scale on a model's own thresholds. For w600k_mbf (0.42 / 0.55) this is exactly the original scale.</summary>
+    public static void Configure(Models.EmbeddingModelSpec spec)
+    {
+        var possible = spec.PossibleMatch; var strong = spec.StrongMatch;
+        Points = [(Math.Max(0.05f, possible - 0.22f), 0), (possible, 50), (strong, 80), (strong + 0.20f, 100)];
+        StrongCosine = strong; CloseCosine = strong - 0.07f;
+    }
 
     public static int ToPercent(float cosine)
     {

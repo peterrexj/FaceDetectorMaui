@@ -17,7 +17,7 @@ public sealed record QuickConfirmGroup(Guid PersonId, string Name, Guid? Represe
 /// This lists those pending matches grouped by person (strongest first) so a screenful can be confirmed with one tap.
 /// A match is left out when that person is already confirmed on another face in the same photo (a person appears once per photo).
 /// </summary>
-public sealed class QuickConfirmService(PersonRepository persons, FaceRepository faces)
+public sealed class QuickConfirmService(PersonRepository persons, FaceRepository faces, FreeTierService? gate = null)
 {
     public const int MaxFaces = 150;
 
@@ -25,7 +25,8 @@ public sealed class QuickConfirmService(PersonRepository persons, FaceRepository
     {
         var taken = await persons.GetConfirmedPhotoPeopleAsync();
         var rows = new List<PendingMatchRow>();
-        foreach (var r in (await persons.GetPendingMatchesAsync()).Where(r => r.Name != null && !taken.Contains((r.PhotoId, r.PersonId))).OrderByDescending(r => r.Confidence))
+        var unlocked = gate == null ? null : await gate.UnlockedPeopleAsync();
+        foreach (var r in (await persons.GetPendingMatchesAsync()).Where(r => r.Name != null && (unlocked == null || unlocked.Contains(r.PersonId)) && !taken.Contains((r.PhotoId, r.PersonId))).OrderByDescending(r => r.Confidence))
         {
             if (await ConfirmIfCopyOfConfirmedAsync(r)) continue;
             rows.Add(r);

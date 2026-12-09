@@ -368,3 +368,20 @@ FodyWeavers.xsd
 # The framed store images in Resources/Images/Screenshots/Store/ are the committed deliverable.
 Resources/Images/Screenshots/Captures/
 Resources/Images/Screenshots/Store/
+
+# ── Release resources (Resources/) ──
+# Raw captures in Resources/Screenshots/Captures/ ARE committed: they are the source for everything below.
+# Generated output is not: framed store images, feature graphics, promo HTML/MP4/music are rebuilt by the Python scripts.
+Resources/Screenshots/Store/
+Resources/Screenshots/__pycache__/
+Resources/Screenshots/Captures/**/*.log
+Resources/Screenshots/Captures/**/*-report.txt
+Resources/Screenshots/Captures/**/iOS-Capture*.png
+Resources/Screenshots/Captures/**/Android-Capture*.png
+# Signing material must never be committed (preflight.sh also checks)
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+*.pem

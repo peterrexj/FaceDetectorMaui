@@ -5,7 +5,7 @@ namespace FaceVault.App.Views;
 public partial class FolderPickerPage : ContentPage
 {
     private readonly FolderPickerViewModel _vm;
-    public FolderPickerPage(FolderPickerViewModel vm) { InitializeComponent(); BindingContext = _vm = vm; }
+    public FolderPickerPage(FolderPickerViewModel vm) { InitializeComponent(); FaceVault.App.Controls.BusyOverlay.Attach(this); BindingContext = _vm = vm; }
     // Coming back from the system settings page doesn't re-open this page, so reload whenever the app returns to the foreground
     // (and a moment later: Android applies the new permission a beat after the app resumes).
     private Window? _win;

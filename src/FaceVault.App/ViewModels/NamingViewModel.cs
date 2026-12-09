@@ -9,7 +9,7 @@ namespace FaceVault.App.ViewModels;
 
 /// <summary>Guided "who is this?" flow: unnamed people first, then faces that weren't grouped. Shows "3 of 12" and a summary at the end.</summary>
 public sealed partial class NamingViewModel(
-    NamingService naming, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs, DeepMatchService deep) : ObservableObject
+    NamingService naming, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs, DeepMatchService deep) : BusyViewModel
 {
     private List<NamingItem> _queue = [];
     private NamingItem? _current;
@@ -99,6 +99,7 @@ public sealed partial class NamingViewModel(
             await NextAsync();
             _ = ShowMoreLikeAsync(result, typed);
         }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         finally { IsBusy = false; }
     }
 
@@ -173,7 +174,7 @@ public sealed partial class NamingViewModel(
     }
 }
 
-public sealed partial class SampleFace(ImageSource source) : ObservableObject
+public sealed partial class SampleFace(ImageSource source) : BusyViewModel
 {
     public ImageSource Source { get; } = source;
     [ObservableProperty] private bool isSelected;

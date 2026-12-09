@@ -3,126 +3,216 @@
     x:Class="FaceVault.App.Views.PhotosPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:svc="clr-namespace:FaceVault.App.Services"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
     xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
     ios:Page.UseSafeArea="True"
     x:DataType="vm:PhotosViewModel"
     Title="Photos">
-    <Grid RowDefinitions="Auto,Auto,*">
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" Margin="16,12,16,0" Style="{StaticResource CenteredContent}">
-            <Label Text="Browse:" VerticalOptions="Center" Style="{StaticResource MutedLabel}" />
-            <ctl:Chip Grid.Column="1" Text="All" IsAccent="{Binding IsBrowseByDate, Converter={StaticResource InvertedBool}}" AutomationId="PhotosBrowseAllChip">
-                <ctl:Chip.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding SetBrowseAllCommand}" />
-                </ctl:Chip.GestureRecognizers>
-            </ctl:Chip>
-            <ctl:Chip Grid.Column="2" Text="Date" IsAccent="{Binding IsBrowseByDate}" AutomationId="PhotosBrowseDateChip">
-                <ctl:Chip.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding SetBrowseByDateCommand}" />
-                </ctl:Chip.GestureRecognizers>
-            </ctl:Chip>
-        </Grid>
+    <ContentPage.Resources>
+        <DataTemplate x:Key="PhotoTileTemplate" x:DataType="vm:PhotoItem">
+            <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" HeightRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=PhotoTileHeight}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+                <Grid>
+                    <Image Source="{Binding Thumbnail}" Aspect="AspectFit" InputTransparent="True" />
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" WidthRequest="24" HorizontalOptions="Center" VerticalOptions="Center" />
+                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" Margin="6" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsComplete}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppSuccess}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Label Text="{Binding FaceCountText}" FontSize="11" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccentFg}" />
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <!-- Same tile, sized for a FlexLayout wrap (the continuous date scroll) instead of a GridItemsLayout cell. -->
+        <DataTemplate x:Key="PhotoTileFlexTemplate" x:DataType="vm:PhotoItem">
+            <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" WidthRequest="150" HeightRequest="120" Margin="0,0,8,8">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+                <Grid>
+                    <Image Source="{Binding Thumbnail}" Aspect="AspectFit" InputTransparent="True" />
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" WidthRequest="24" HorizontalOptions="Center" VerticalOptions="Center" />
+                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" Margin="6" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsComplete}" Value="True">
+                                <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppSuccess}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Label Text="{Binding FaceCountText}" FontSize="11" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccentFg}" />
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="16,8,16,0" IsVisible="{Binding IsBrowseByDate}" Style="{StaticResource CenteredContent}">
-            <Button Text="‹ Back" Command="{Binding DateBackCommand}" IsVisible="{Binding CanGoBackInDate}" Padding="4,0" BackgroundColor="Transparent" TextColor="{DynamicResource FaceAppAccent}" HorizontalOptions="Start" />
-            <Label Grid.Column="1" Text="{Binding DateBreadcrumb}" Style="{StaticResource SectionLabel}" VerticalOptions="Center" HorizontalOptions="End" />
+    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- Toolbar: everything above the grid in two compact rows (wide) or stacked (narrow). Replaces the collage card. -->
+        <VerticalStackLayout Grid.Row="0" Spacing="10" Padding="16,12,16,0">
+            <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding HasHiddenPhotos}" AutomationId="PhotosHiddenBanner">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding HiddenText}" VerticalOptions="Center" FontSize="14" />
+                    <Button Grid.Column="1" Text="Unlock" HeightRequest="36" Padding="16,0" Command="{Binding UnlockCommand}" AutomationId="PhotosUnlockButton" />
+                </Grid>
+            </Border>
+            <Grid ColumnSpacing="16" RowSpacing="10"
+                  ctl:Responsive.WideColumns="*,Auto" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <ctl:PageHeader Title="Photos" Subtitle="{Binding StatsLine}" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0" />
+                <Button Text="＋ Choose a photo" VerticalOptions="Center" Padding="18,0" HeightRequest="44" AutomationId="PhotosChooseButton"
+                        Command="{Binding PickPhotoCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBool}}"
+                        ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0" />
+            </Grid>
+            <Label Text="{Binding Message}" IsVisible="{Binding Message, Converter={StaticResource StringToBool}}" TextColor="{DynamicResource FaceAppDanger}" FontSize="13" />
+            <Grid ColumnSpacing="16" RowSpacing="8"
+                  ctl:Responsive.WideColumns="*,Auto" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <HorizontalStackLayout Spacing="8" VerticalOptions="Center" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+                    <Label Text="Browse" VerticalOptions="Center" Style="{StaticResource MutedLabel}" />
+                    <ctl:Chip Text="All" IsAccent="{Binding IsBrowseAll}" AutomationId="PhotosBrowseAllChip">
+                        <ctl:Chip.GestureRecognizers><TapGestureRecognizer Command="{Binding SetBrowseAllCommand}" /></ctl:Chip.GestureRecognizers>
+                    </ctl:Chip>
+                    <ctl:Chip Text="Date" IsAccent="{Binding IsBrowseByDate}" AutomationId="PhotosBrowseDateChip">
+                        <ctl:Chip.GestureRecognizers><TapGestureRecognizer Command="{Binding SetBrowseByDateCommand}" /></ctl:Chip.GestureRecognizers>
+                    </ctl:Chip>
+                    <ctl:Chip Text="Folders" IsAccent="{Binding IsBrowseByFolder}" IsVisible="{Binding HasMultipleFolders}" AutomationId="PhotosBrowseFolderChip">
+                        <ctl:Chip.GestureRecognizers><TapGestureRecognizer Command="{Binding SetBrowseByFolderCommand}" /></ctl:Chip.GestureRecognizers>
+                    </ctl:Chip>
+                </HorizontalStackLayout>
+                <ctl:Segmented Items="{Binding TagFilters}" SelectedIndex="{Binding TagFilterIndex, Mode=TwoWay}" IsVisible="{Binding ShowFilterRow}" AutomationId="PhotosTagFilter"
+                               ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0" />
+            </Grid>
+        </VerticalStackLayout>
+
+        <!-- Back + breadcrumb for the drill-down date view and an opened folder. -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="16,6,16,0" IsVisible="{Binding CanGoBackInDate}">
+            <Button Text="‹ Back" Command="{Binding DateBackCommand}" Padding="4,0" BackgroundColor="Transparent" TextColor="{DynamicResource FaceAppAccent}" HorizontalOptions="Start" />
+            <Label Grid.Column="1" Text="{Binding DateBreadcrumb}" Style="{StaticResource SectionLabel}" VerticalOptions="Center" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="16,6,16,0" IsVisible="{Binding IsBrowseByFolder}">
+            <Button Text="‹ Folders" Command="{Binding FolderBackCommand}" IsVisible="{Binding SelectedFolderId, Converter={StaticResource StringToBool}}" Padding="4,0" BackgroundColor="Transparent" TextColor="{DynamicResource FaceAppAccent}" HorizontalOptions="Start" />
+            <Label Grid.Column="1" Text="{Binding FolderBreadcrumb}" Style="{StaticResource SectionLabel}" VerticalOptions="Center" Margin="8,0,0,0" />
+            <Button Grid.Column="2" Text="{Binding HiddenToggleText}" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0"
+                    IsVisible="{Binding HasHiddenFolders}" Command="{Binding ToggleShowHiddenFoldersCommand}" AutomationId="PhotosHiddenFoldersButton">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button" Binding="{Binding ShowFolderList}" Value="False"><Setter Property="IsVisible" Value="False" /></DataTrigger>
+                </Button.Triggers>
+            </Button>
         </Grid>
 
         <Grid Grid.Row="2">
-        <CollectionView ItemsSource="{Binding DateRows}" SelectionMode="None" Margin="16,8,16,0" IsVisible="{Binding ShowDateBrowser}" Style="{StaticResource CenteredContent}">
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="vm:DateRowItem">
-                    <Border StrokeShape="RoundRectangle 10" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" Padding="14,12" Margin="0,0,0,6">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenDateRowCommand}" CommandParameter="{Binding .}" />
-                        </Border.GestureRecognizers>
-                        <Grid ColumnDefinitions="*,Auto">
-                            <Label Text="{Binding Label}" FontFamily="LatoBold" FontSize="15" />
-                            <Label Grid.Column="1" Text="{Binding Count}" Style="{StaticResource MutedLabel}" VerticalOptions="Center" />
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-            <CollectionView.EmptyView>
-                <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" Text="No photos yet." />
-            </CollectionView.EmptyView>
-        </CollectionView>
-
-    <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="16,12,16,0" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}" IsVisible="{Binding ShowPhotoGrid}">
-        <CollectionView.Header>
-            <VerticalStackLayout Spacing="12" Padding="0,0,0,12" Style="{StaticResource CenteredContent}">
-                <ctl:PageHeader Title="Photos" Subtitle="{Binding Subtitle}" />
-
-                <Border StrokeShape="RoundRectangle 22" StrokeThickness="1.5" Stroke="{DynamicResource FaceAppHeroBorderBrush}" Background="{DynamicResource FaceAppHeroBrush}" HeightRequest="200" Padding="0">
-                    <Grid ColumnDefinitions="1.5*,*" RowDefinitions="*,*" ColumnSpacing="3" RowSpacing="3">
-                        <Image Grid.RowSpan="2" Source="{Binding Cover1}" Aspect="AspectFill" />
-                        <Image Grid.Column="1" Source="{Binding Cover2}" Aspect="AspectFill" />
-                        <Image Grid.Column="1" Grid.Row="1" Source="{Binding Cover3}" Aspect="AspectFill" />
-                        <BoxView Grid.ColumnSpan="2" Grid.RowSpan="2">
-                            <BoxView.Background>
-                                <LinearGradientBrush StartPoint="0,0.25" EndPoint="0,1">
-                                    <GradientStop Color="#00000000" Offset="0" />
-                                    <GradientStop Color="#D9000000" Offset="1" />
-                                </LinearGradientBrush>
-                            </BoxView.Background>
-                        </BoxView>
-                        <VerticalStackLayout Grid.ColumnSpan="2" Grid.RowSpan="2" VerticalOptions="End" Padding="18,0,18,14" Spacing="0">
-                            <Label Text="{Binding FaceCount}" FontFamily="LatoBold" FontSize="46" TextColor="White" />
-                            <Label Text="{Binding HeroLine}" FontSize="14" TextColor="#E6EEF2" />
-                        </VerticalStackLayout>
-                    </Grid>
-                </Border>
-
-                <ctl:SectionCard Title="Tag the people in a photo" Subtitle="Choose any photo — a group shot works great. Everything stays on this device.">
-                    <VerticalStackLayout Spacing="8">
-                        <Button Text="Choose a photo" AutomationId="PhotosChooseButton" Command="{Binding PickPhotoCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBool}}" />
-                        <Label Text="{Binding Message}" IsVisible="{Binding Message, Converter={StaticResource StringToBool}}" TextColor="{DynamicResource FaceAppDanger}" FontSize="13" />
-                    </VerticalStackLayout>
-                </ctl:SectionCard>
-
-                <!-- section label and the filter share one row: no extra vertical space -->
-                <Grid ColumnDefinitions="*,Auto" Margin="4,4,0,0" IsVisible="{Binding ShowFilterRow}">
-                    <Label Style="{StaticResource SectionLabel}" Text="PHOTOS WITH FACES" VerticalOptions="Center" />
-                    <ctl:Chip Grid.Column="1" Text="Needs tagging" IsAccent="{Binding OnlyNeedingTags}" AutomationId="PhotosOnlyNeedingTagsChip">
-                        <ctl:Chip.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding ToggleOnlyNeedingTagsCommand}" />
-                        </ctl:Chip.GestureRecognizers>
-                    </ctl:Chip>
-                </Grid>
-            </VerticalStackLayout>
-        </CollectionView.Header>
-        <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="170" MinSpan="2" MaxSpan="8" /></CollectionView.Behaviors>
-        <CollectionView.ItemsLayout>
-            <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
-        </CollectionView.ItemsLayout>
-        <CollectionView.Footer><ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" Color="{DynamicResource FaceAppAccent}" HeightRequest="28" Margin="0,8" /></CollectionView.Footer>
-        <CollectionView.EmptyView>
-            <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" FontSize="14"
-                   Text="{Binding EmptyText}" />
-        </CollectionView.EmptyView>
-        <CollectionView.ItemTemplate>
-            <DataTemplate x:DataType="vm:PhotoItem">
-                <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" HeightRequest="130">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenPhotoCommand}" CommandParameter="{Binding .}" />
-                    </Border.GestureRecognizers>
-                    <Grid>
-                        <Image Source="{Binding Thumbnail}" Aspect="AspectFit" InputTransparent="True" />
-                        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="24" WidthRequest="24" HorizontalOptions="Center" VerticalOptions="Center" />
-                        <Border StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" Margin="6" HorizontalOptions="Start" VerticalOptions="End" BackgroundColor="{DynamicResource FaceAppAccent}">
-                            <Border.Triggers>
-                                <DataTrigger TargetType="Border" Binding="{Binding IsComplete}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{DynamicResource FaceAppSuccess}" />
-                                </DataTrigger>
-                            </Border.Triggers>
-                            <Label Text="{Binding FaceCountText}" FontSize="11" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccentFg}" />
+            <!-- Drill-down date view (Settings → Date view style → Years/months/days). -->
+            <CollectionView ItemsSource="{Binding DateRows}" SelectionMode="None" Margin="16,8,16,0" IsVisible="{Binding ShowDateBrowser}">
+                <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="260" MinSpan="1" MaxSpan="4" UseTileSize="False" /></CollectionView.Behaviors>
+                <CollectionView.ItemsLayout><GridItemsLayout Orientation="Vertical" Span="1" HorizontalItemSpacing="8" VerticalItemSpacing="6" /></CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DateRowItem">
+                        <Border StrokeShape="RoundRectangle 10" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" Padding="14,12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenDateRowCommand}" CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="{Binding Label}" FontFamily="LatoBold" FontSize="15" />
+                                <Label Grid.Column="1" Text="{Binding Count}" Style="{StaticResource MutedLabel}" VerticalOptions="Center" />
+                            </Grid>
                         </Border>
-                    </Grid>
-                </Border>
-            </DataTemplate>
-        </CollectionView.ItemTemplate>
-    </CollectionView>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+                <CollectionView.EmptyView>
+                    <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" Text="{Binding EmptyPhotosText}" />
+                </CollectionView.EmptyView>
+            </CollectionView>
+
+            <!-- Continuous date scroll with section headers, plus a year/month jump list beside it on wide screens. -->
+            <Grid IsVisible="{Binding ShowDateContinuous}" Margin="16,8,16,0" ColumnSpacing="16"
+                  ctl:Responsive.WideColumns="*,140" ctl:Responsive.NarrowColumns="*">
+                <CollectionView x:Name="ContinuousList" ItemsSource="{Binding ContinuousGroups}" IsGrouped="True" SelectionMode="None"
+                                ItemTemplate="{StaticResource PhotoTileTemplate}">
+                    <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="130" MinSpan="3" MaxSpan="10" /></CollectionView.Behaviors>
+                    <CollectionView.ItemsLayout><GridItemsLayout Orientation="Vertical" Span="3" HorizontalItemSpacing="6" VerticalItemSpacing="6" /></CollectionView.ItemsLayout>
+                    <CollectionView.GroupHeaderTemplate>
+                        <DataTemplate x:DataType="vm:PhotoGroup">
+                            <Label Text="{Binding Header}" Style="{StaticResource SectionLabel}" Margin="0,10,0,4" />
+                        </DataTemplate>
+                    </CollectionView.GroupHeaderTemplate>
+                    <CollectionView.EmptyView>
+                        <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" Text="{Binding EmptyPhotosText}" />
+                    </CollectionView.EmptyView>
+                </CollectionView>
+                <CollectionView Grid.Column="1" ItemsSource="{Binding DateJumps}" SelectionMode="None" ctl:Responsive.Show="Wide">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DateJumpItem">
+                            <Label Text="{Binding Label}" Padding="10,7" FontSize="13" TextColor="{DynamicResource FaceAppMuted}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsYear}" Value="True">
+                                        <Setter Property="FontFamily" Value="LatoBold" />
+                                        <Setter Property="TextColor" Value="{DynamicResource FaceAppAccent}" />
+                                        <Setter Property="Margin" Value="0,8,0,0" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsYear}" Value="False">
+                                        <Setter Property="Padding" Value="22,5,10,5" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=JumpToDateCommand}" CommandParameter="{Binding .}" />
+                                </Label.GestureRecognizers>
+                            </Label>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Grid>
+
+            <!-- Folders as cover-photo cards. ⋯ hides a folder from this list (never affects scanning). -->
+            <CollectionView ItemsSource="{Binding FolderRows}" SelectionMode="None" Margin="16,10,16,0" IsVisible="{Binding ShowFolderList}">
+                <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="200" MinSpan="2" MaxSpan="6" UseTileSize="False" /></CollectionView.Behaviors>
+                <CollectionView.ItemsLayout><GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="14" VerticalItemSpacing="14" /></CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FolderRowItem">
+                        <VerticalStackLayout Spacing="6">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=OpenFolderCommand}" CommandParameter="{Binding .}" />
+                            </VerticalStackLayout.GestureRecognizers>
+                            <Border StrokeShape="RoundRectangle 14" StrokeThickness="0" HeightRequest="140" Background="{DynamicResource FaceAppTileBrush}">
+                                <Image Source="{Binding Cover}" Aspect="AspectFill" InputTransparent="True" />
+                            </Border>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <VerticalStackLayout>
+                                    <Label Text="{Binding Name}" FontFamily="LatoBold" FontSize="14" LineBreakMode="TailTruncation" MaxLines="1" />
+                                    <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="12" />
+                                </VerticalStackLayout>
+                                <Border Grid.Column="1" WidthRequest="32" HeightRequest="32" StrokeShape="RoundRectangle 16" StrokeThickness="0" BackgroundColor="{DynamicResource FaceAppSurface}" VerticalOptions="Center">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PhotosViewModel}}, Path=FolderMenuCommand}" CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Label Text="⋯" FontSize="16" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Border>
+                            </Grid>
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+                <CollectionView.EmptyView>
+                    <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" Text="No folders here." />
+                </CollectionView.EmptyView>
+            </CollectionView>
+
+            <!-- The photo grid (All, a day from the drill-down, or an opened folder). Starts right under the toolbar. -->
+            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="16,12,16,0" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
+                            IsVisible="{Binding ShowPhotoGrid}" ItemTemplate="{StaticResource PhotoTileTemplate}">
+                <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="170" MinSpan="2" MaxSpan="8" /></CollectionView.Behaviors>
+                <CollectionView.ItemsLayout>
+                    <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="8" VerticalItemSpacing="8" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.Footer><ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" Color="{DynamicResource FaceAppAccent}" HeightRequest="28" Margin="0,8" /></CollectionView.Footer>
+                <CollectionView.EmptyView>
+                    <Label Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" FontSize="14" Text="{Binding EmptyText}" />
+                </CollectionView.EmptyView>
+            </CollectionView>
         </Grid>
     </Grid>
 </ContentPage>

@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
     Shell.TabBarIsVisible="False"
     Shell.BackgroundColor="{DynamicResource FaceAppBg}"
@@ -12,7 +13,9 @@
     x:DataType="vm:MergeReviewViewModel"
     Title="Same person?">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12" Style="{StaticResource CenteredContent}">
+    <!-- A single focused decision, so it's centred (like a dialog), with the two people side by side and the buttons right under them. -->
+    <Grid ctl:Responsive.WideColumns="*,6*,*" ctl:Responsive.NarrowColumns="*">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="{StaticResource PagePadding}" RowSpacing="12" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,0">
 
         <!-- progress: "2 of 5" -->
         <VerticalStackLayout Spacing="6">
@@ -91,5 +94,6 @@
             </VerticalStackLayout>
             <Button Text="Done" Command="{Binding DoneCommand}" IsVisible="{Binding IsDone}" AutomationId="MergeDoneButton" />
         </VerticalStackLayout>
+    </Grid>
     </Grid>
 </ContentPage>

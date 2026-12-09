@@ -7,7 +7,7 @@ using FaceVault.Core.Services;
 
 namespace FaceVault.App.ViewModels;
 
-public sealed partial class UnsortedFace : ObservableObject
+public sealed partial class UnsortedFace : BusyViewModel
 {
     public required string PhotoId { get; init; }
     public required Guid FaceId { get; init; }
@@ -18,7 +18,7 @@ public sealed partial class UnsortedFace : ObservableObject
 }
 
 /// <summary>Faces the scan found but couldn't group with anyone (usually one-off appearances). Tap one to open its photo and name it. Paged: boxes appear straight away, pictures fill in as they load.</summary>
-public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoThumbnailStore thumbs, PersonRepository persons, PersonMatchService matches) : ObservableObject
+public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoThumbnailStore thumbs, PersonRepository persons, PersonMatchService matches) : BusyViewModel
 {
     private const int PageSize = 60;
     private bool _allLoaded, _loadingMore;
@@ -40,16 +40,27 @@ public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoT
     [ObservableProperty] private bool hasReceipt;
     [ObservableProperty] private string receiptText = "";
 
-    public async Task LoadAsync(Guid? personId = null)
+    private Guid? _lastPerson;
+    public Task LoadAsync(Guid? personId = null) { _lastPerson = personId; return RunAsync(null, () => LoadCoreAsync(personId)); }
+    public Task ReloadAsync() => LoadAsync(_lastPerson);
+
+    private async Task LoadCoreAsync(Guid? personId)
     {
         _personId = personId;
         IsPicking = personId != null;
         if (personId is { } pid) _personName = (await persons.GetAsync(pid))?.DisplayName ?? "this person";
         var gen = ++_generation;
         _allLoaded = false; _loadingMore = false;
+        // phase 1: just the count, so the user sees "N faces" straight away
+        Subtitle = "Counting faces…";
         _total = await faces.CountUnassignedAsync();
+        PageToken.ThrowIfCancellationRequested();
         Items.Clear();
+        UpdateSubtitle();
+        IsEmpty = _total == 0;
+        // phase 2: the first page of boxes, then their pictures
         await LoadMoreAsync();
+        PageToken.ThrowIfCancellationRequested();
         if (gen == _generation) IsEmpty = Items.Count == 0;
     }
 
@@ -63,6 +74,7 @@ public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoT
         {
             var list = await faces.GetUnassignedAsync(PageSize, Items.Count);
             if (gen != _generation) return;
+            if (PageToken.IsCancellationRequested) { WasInterrupted = true; return; }
             _allLoaded = list.Count < PageSize;
             var added = list.Select(f => new UnsortedFace { PhotoId = f.PhotoId, FaceId = f.Id }).ToList();
             foreach (var a in added) Items.Add(a);
@@ -78,8 +90,13 @@ public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoT
         foreach (var item in batch)
         {
             if (gen != _generation) return;
-            var tp = await Task.Run(() => thumbs.GetFaceThumbnailPath(item.FaceId));
-            if (tp == null) item.Failed = true; else item.Thumbnail = ImageSource.FromFile(tp);
+            if (PageToken.IsCancellationRequested) { WasInterrupted = true; return; }
+            try
+            {
+                var tp = await Task.Run(() => thumbs.GetFaceThumbnailPath(item.FaceId));
+                if (tp == null) item.Failed = true; else item.Thumbnail = ImageSource.FromFile(tp);
+            }
+            catch { item.Failed = true; }
             if (++n % 8 == 0) await Task.Yield();
         }
     }
@@ -112,7 +129,9 @@ public sealed partial class UnsortedFacesViewModel(FaceRepository faces, IPhotoT
     {
         var sel = Selected;
         if (_personId is not { } pid || sel.Count == 0) return;
-        var receipt = await matches.AddByHandAsync(pid, sel.Select(s => (s.FaceId, s.PhotoId)));
+        AcceptReceipt receipt;
+        try { receipt = await matches.AddByHandAsync(pid, sel.Select(s => (s.FaceId, s.PhotoId))); }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); return; }
         _undo = () => matches.UndoAsync(receipt);
         ReceiptText = $"Added {receipt.FaceIds.Count:N0} {(receipt.FaceIds.Count == 1 ? "face" : "faces")} to {_personName}.";
         HasReceipt = true;

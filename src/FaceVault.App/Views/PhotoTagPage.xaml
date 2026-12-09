@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
     xmlns:controls="clr-namespace:FaceVault.App.Controls"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
     Shell.TabBarIsVisible="False"
     Shell.BackgroundColor="{DynamicResource FaceAppBg}"
@@ -13,25 +14,31 @@
     x:DataType="vm:PhotoTagViewModel"
     Title="Tag faces">
 
-    <!-- Nothing floats over anything else: header / photo / face strip + naming panel (scrolls if it doesn't fit, e.g. landscape). -->
-    <Grid RowDefinitions="Auto,3*,2*" RowSpacing="10" Padding="16,8,16,12">
+    <!-- Nothing floats over anything else.
+         Narrow: header / photo / face strip + naming panel stacked (the lower part scrolls if it doesn't fit).
+         Wide: the photo fills the left at full height; header, face strip and naming panel sit in a side panel on the right. -->
+    <Grid RowSpacing="12" ColumnSpacing="20" Padding="{StaticResource PagePadding}"
+          ctl:Responsive.WideColumns="*,400" ctl:Responsive.WideRows="Auto,*"
+          ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,3*,2*">
 
         <!-- Progress + status -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <VerticalStackLayout Spacing="10" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,0">
             <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
                 <Switch IsToggled="{Binding TagMode}" VerticalOptions="Center" AutomationId="PhotoTagModeSwitch" />
-                <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="16" VerticalOptions="Center" IsVisible="{Binding TagMode}" />
+                <Label Text="{Binding ProgressText}" Style="{StaticResource TitleLabel}" FontSize="16" VerticalOptions="Center" LineBreakMode="TailTruncation" IsVisible="{Binding TagMode}" />
                 <Label Text="Tag faces" Style="{StaticResource MutedLabel}" FontSize="15" VerticalOptions="Center" IsVisible="{Binding TagMode, Converter={StaticResource InvertedBool}}" />
             </HorizontalStackLayout>
-            <Button Grid.Column="1" IsVisible="{Binding TagMode}" Text="Look closer" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0"
-                    AutomationId="PhotoLookCloserButton" Command="{Binding LookCloserCommand}" />
-            <Button Grid.Column="2" Text="Find them in my library" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0"
-                    AutomationId="PhotoFindMoreButton" Command="{Binding FindMoreCommand}" IsVisible="{Binding CanFindMore}" Grid.ColumnSpan="1" />
-        </Grid>
+            <FlexLayout Wrap="Wrap" JustifyContent="Start" AlignItems="Center">
+                <Button IsVisible="{Binding TagMode}" Text="Look closer" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0" Margin="0,0,8,0"
+                        AutomationId="PhotoLookCloserButton" Command="{Binding LookCloserCommand}" />
+                <Button Text="Find them in my library" Style="{StaticResource SecondaryButton}" FontSize="13" HeightRequest="36" Padding="14,0" Margin="0,0,0,0"
+                        AutomationId="PhotoFindMoreButton" Command="{Binding FindMoreCommand}" IsVisible="{Binding CanFindMore}" />
+            </FlexLayout>
+        </VerticalStackLayout>
 
         <!-- Photo with numbered face badges -->
-        <Grid Grid.Row="1">
-            <Border Style="{StaticResource TileStyle}" Padding="0" StrokeShape="RoundRectangle 16">
+        <Grid ctl:Responsive.WideCell="0,0,2,1" ctl:Responsive.NarrowCell="1,0">
+            <Border Style="{StaticResource TileStyle}" Padding="0" StrokeShape="RoundRectangle 16" VerticalOptions="Start">
                 <Grid>
                     <Image Source="{Binding PhotoSource}" Aspect="AspectFit" />
                     <controls:FaceOverlay x:Name="Overlay" IsVisible="{Binding TagMode}" AutomationId="PhotoFaceOverlay" />
@@ -46,9 +53,9 @@
 
         <!-- Face strip + naming panel: a ScrollView so a tall naming panel (long "already named" list, wrapped suggestions)
              never pushes the Save/Skip buttons off-screen, e.g. in landscape. -->
-        <ScrollView Grid.Row="2">
-        <VerticalStackLayout Spacing="10">
-        <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowTagging}">
+        <ScrollView ctl:Responsive.WideCell="1,1" ctl:Responsive.NarrowCell="2,0">
+        <VerticalStackLayout Spacing="12">
+        <VerticalStackLayout Spacing="10" IsVisible="{Binding ShowTagging}">
             <Border Style="{StaticResource TileStyle}" IsVisible="{Binding ModelMissing}" Padding="10">
                 <Label Style="{StaticResource MutedLabel}" FontSize="12" TextColor="{DynamicResource FaceAppWarning}"
                        Text="Faces were found but couldn't be matched (recognition model unavailable, or faces too small/blurry). You can still name them." />
@@ -122,7 +129,7 @@
                     </Border>
                     <Label Grid.Column="1" Text="{Binding PromptText}" Style="{StaticResource TitleLabel}" FontSize="15" VerticalOptions="Center" />
                     <!-- Right next to the question: let the app work out who it is -->
-                    <Button Grid.Column="2" Text="Deep match" Style="{StaticResource SecondaryButton}" FontSize="12" HeightRequest="34" Padding="12,0" VerticalOptions="Center"
+                    <Button Grid.Column="2" Text="Deep match" Style="{StaticResource SecondaryButton}" FontSize="12" HeightRequest="36" Padding="12,0" VerticalOptions="Center"
                             Command="{Binding DeepMatchCommand}" AutomationId="PhotoDeepMatchButton" IsVisible="{Binding Selected.Confirmed, Converter={StaticResource InvertedBool}}" />
                 </Grid>
                 <Border Style="{StaticResource TileStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">

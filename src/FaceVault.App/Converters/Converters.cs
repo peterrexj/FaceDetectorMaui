@@ -19,7 +19,7 @@ public sealed class ObjectToBoolConverter : IValueConverter
 }
 public sealed class MergeTextConverter : IValueConverter
 {
-    public object? Convert(object? v, Type t, object? p, CultureInfo c) => v is true ? "Cancel" : "Merge";
+    public object? Convert(object? v, Type t, object? p, CultureInfo c) => v is true ? "Cancel" : "Select";
     public object? ConvertBack(object? v, Type t, object? p, CultureInfo c) => throw new NotSupportedException();
 }
 /// <summary>Height for a non-scrolling 3-column grid of 112pt tiles with 6pt gaps.</summary>

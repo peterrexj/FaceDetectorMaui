@@ -15,7 +15,7 @@ namespace FaceVault.Core.Services;
 public sealed class ScanCoordinator(
     IPhotoLibrary library, PhotoRepository photos, FaceRepository faces, PersonRepository persons,
     ScanJobRepository jobs, SettingsRepository settings, FaceProcessingService processing,
-    PersonService personService, IPhotoThumbnailStore thumbnails, IFaceEmbedder embedder)
+    PersonService personService, IPhotoThumbnailStore thumbnails, IFaceEmbedder embedder, FreeTierService? gate = null)
 {
     private readonly object _lock = new();
     private CancellationTokenSource? _cts;
@@ -123,9 +123,10 @@ public sealed class ScanCoordinator(
     {
         var job = new ScanJobEntity { Id = Guid.NewGuid(), StartedAt = DateTime.UtcNow, State = (int)ScanState.Running };
         var sw = Stopwatch.StartNew();
-        int processed = 0, failed = 0, facesFound = 0, embedded = 0;
+        long lastPublish = 0; int processed = 0, failed = 0, facesFound = 0, embedded = 0; var limitReached = false;
         try
         {
+            personService.UseScanCache(true);
             await jobs.RecoverInterruptedAsync();
             await jobs.SaveAsync(job);
 
@@ -151,7 +152,15 @@ public sealed class ScanCoordinator(
 
             while (!ct.IsCancellationRequested)
             {
-                var batch = await photos.GetPendingAsync(PipelineVersions.ScanVersion, false, BatchSize);
+                personService.InvalidatePrototypes();
+                // Free version: stop once the photo allowance is used up.
+                var allowance = gate == null ? int.MaxValue : await gate.ScanAllowanceAsync();
+                if (allowance <= 0)
+                {
+                    limitReached = (await photos.GetPendingAsync(PipelineVersions.ScanVersion, false, 1)).Count > 0;
+                    break;
+                }
+                var batch = await photos.GetPendingAsync(PipelineVersions.ScanVersion, false, Math.Min(BatchSize, allowance));
                 if (batch.Count == 0) break;
 
                 var toProcess = Channel.CreateBounded<(PhotoEntity photo, ImageData? image, string? error)>(queueSize);
@@ -216,7 +225,7 @@ public sealed class ScanCoordinator(
                             await photos.UpsertAsync(p);          // checkpoint: one photo = one commit
                             facesFound += entities.Count;
                             embedded += entities.Count(e => e.Embedding != null);
-                            if (entities.Count > 0) await personService.AssignToExistingAsync(entities);
+                            if (entities.Count > 0) await personService.AssignToExistingAsync(entities, ct);
                         }
                         processed++;
                         job.PhotosProcessed = processed; job.FacesDetected = facesFound; job.FacesEmbedded = embedded; job.Failures = failed;
@@ -225,21 +234,30 @@ public sealed class ScanCoordinator(
                             await jobs.SaveAsync(job);
                             peopleCount = await persons.CountAsync();
                         }
+                        if (processed % 3 == 0 || sw.ElapsedMilliseconds - lastPublish > 500)
+                        {
+                        lastPublish = sw.ElapsedMilliseconds;
                         Publish(new ScanProgress(Math.Max(pendingTotal, processed), processed, failed, facesFound,
                             peopleCount, processed / Math.Max(0.001, sw.Elapsed.TotalSeconds),
                             _paused ? ScanState.Paused : ScanState.Running, p.FileName));
+                        }
                     }
                 }, ct);
 
                 await Task.WhenAll(reader, detector, writer);
 
                 // Cluster asynchronously from detection, once per batch (plan §55).
+                Publish(_progress with { Phase = "Grouping similar faces into people…", CurrentPhoto = null });
                 await personService.ClusterUnassignedAsync(ct);
                 peopleCount = await persons.CountAsync();
                 if (batch.All(b => b.ScanStatus == (int)PhotoScanStatus.Failed) && !RetryFailed) { /* nothing more pending */ }
             }
 
-            await personService.ClusterUnassignedAsync(CancellationToken.None);
+            if (!ct.IsCancellationRequested)
+            {
+                Publish(_progress with { Phase = "Final check: matching leftover faces to people…", CurrentPhoto = null });
+                await personService.ClusterUnassignedAsync(CancellationToken.None);
+            }
             job.State = ct.IsCancellationRequested ? (int)ScanState.Cancelled : (int)ScanState.Completed;
         }
         catch (OperationCanceledException) { job.State = (int)ScanState.Cancelled; }
@@ -252,13 +270,14 @@ public sealed class ScanCoordinator(
         {
             job.CompletedAt = DateTime.UtcNow; job.PhotosProcessed = processed; job.Failures = failed;
             try { await jobs.SaveAsync(job); } catch { /* best effort */ }
+            personService.UseScanCache(false);
             _paused = false;
             lock (_lock) _resume.TrySetResult();
             var peopleNow = 0; try { peopleNow = await persons.CountAsync(); } catch { }
             Publish(_progress with
             {
                 State = (ScanState)job.State, PeopleDiscovered = peopleNow, PhotosProcessed = processed,
-                PhotosFailed = failed, FacesFound = facesFound, CurrentPhoto = null
+                PhotosFailed = failed, FacesFound = facesFound, CurrentPhoto = null, Phase = null, LimitReached = limitReached
             });
         }
     }

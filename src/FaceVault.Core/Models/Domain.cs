@@ -10,7 +10,7 @@ public sealed record FaceMatch(Guid PersonId, float Score, MatchConfidence Confi
 
 public sealed record ScanProgress(
     int PhotosTotal, int PhotosProcessed, int PhotosFailed, int FacesFound, int PeopleDiscovered,
-    double PhotosPerSecond, ScanState State, string? CurrentPhoto = null);
+    double PhotosPerSecond, ScanState State, string? CurrentPhoto = null, string? Phase = null, bool LimitReached = false);
 
 /// <summary>Versions of every pipeline stage; a change marks stored results stale (plan §33/34).</summary>
 public static class PipelineVersions
@@ -34,4 +34,10 @@ public sealed class RecognitionOptions
     public float MinQuality { get; set; } = 0.25f;
     public int MaxPrototypesPerPerson { get; set; } = 8;
     public float PrototypeDiversity { get; set; } = 0.9f;
+
+    /// <summary>Starts from a model's own score scale (every model spreads "same person" and "different person" differently).</summary>
+    public static RecognitionOptions For(EmbeddingModelSpec spec) => new()
+    {
+        StrongMatchThreshold = spec.StrongMatch, PossibleMatchThreshold = spec.PossibleMatch, ClusterThreshold = spec.ClusterThreshold
+    };
 }

@@ -5,17 +5,18 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace FaceVault.App.Services;
 
-/// <summary>On-device ArcFace/MobileFaceNet embedding via ONNX Runtime. The model ships inside the app package.</summary>
-public sealed class OnnxFaceEmbedder : IFaceEmbedder, IDisposable
+/// <summary>On-device face embedding via ONNX Runtime. Which model (file, input scaling, version) comes from the <see cref="EmbeddingModelSpec"/>;
+/// the model ships inside the app package.</summary>
+public sealed class OnnxFaceEmbedder(EmbeddingModelSpec spec) : IFaceEmbedder, IDisposable
 {
-    public const string ModelAsset = "face_embedding.onnx";
+    public EmbeddingModelSpec Spec => spec;
     private readonly object _initLock = new();
     private InferenceSession? _session;
     private string? _inputName;
     private bool _failed;
 
-    public int Dimensions { get; private set; } = 512;
-    public string ModelVersion => "w600k_mbf-1";
+    public int Dimensions { get; private set; } = spec.Dimensions;
+    public string ModelVersion => spec.ModelVersion;
     public bool IsAvailable { get { EnsureSession(); return _session != null; } }
 
     private void EnsureSession()
@@ -26,7 +27,7 @@ public sealed class OnnxFaceEmbedder : IFaceEmbedder, IDisposable
             if (_session != null || _failed) return;
             try
             {
-                using var stream = FileSystem.OpenAppPackageFileAsync(ModelAsset).GetAwaiter().GetResult();
+                using var stream = FileSystem.OpenAppPackageFileAsync(spec.AssetName).GetAwaiter().GetResult();
                 using var ms = new MemoryStream();
                 stream.CopyTo(ms);
                 using var opts = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = 2 };
@@ -36,7 +37,7 @@ public sealed class OnnxFaceEmbedder : IFaceEmbedder, IDisposable
             catch (Exception ex)
             {
                 _failed = true;
-                System.Diagnostics.Debug.WriteLine($"Embedding model unavailable: {ex.GetType().Name}");
+                System.Diagnostics.Debug.WriteLine($"Embedding model {spec.Id} unavailable: {ex.GetType().Name}");
             }
         }
     }
@@ -47,7 +48,7 @@ public sealed class OnnxFaceEmbedder : IFaceEmbedder, IDisposable
         if (_session == null) throw new InvalidOperationException("Embedding model not loaded.");
         return Task.Run(() =>
         {
-            var tensor = new DenseTensor<float>(crop.Tensor, [1, 3, crop.Height, crop.Width]);
+            var tensor = new DenseTensor<float>(EmbeddingModels.ConvertInput(crop.Tensor, spec.Input), [1, 3, crop.Height, crop.Width]);
             using var results = _session.Run([NamedOnnxValue.CreateFromTensor(_inputName!, tensor)]);
             var output = results.First().AsEnumerable<float>().ToArray();
             Dimensions = output.Length;

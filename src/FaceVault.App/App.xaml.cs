@@ -17,8 +17,11 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        _ = _services.GetRequiredService<FaceVault.Core.Services.FreeTierService>();   // applies the free-version photo cap before any list loads
         _ = LoadSavedOptionsAsync();
+        _ = SilentRestoreAsync();
         var window = new Window(_services.GetRequiredService<AppShell>());
+        window.SizeChanged += (_, _) => Controls.LayoutState.Current.Update(window.Width);
 #if DEBUG
         _ = DebugHooksAsync();
 #endif
@@ -70,15 +73,27 @@ public partial class App : Application
     }
 #endif
 
+    /// <summary>New phone or reinstall: quietly pick the purchase back up from the store account.</summary>
+    private async Task SilentRestoreAsync()
+    {
+        try
+        {
+            var premium = _services.GetRequiredService<FaceVault.App.Services.PremiumState>();
+            await _services.GetRequiredService<FaceVault.App.Services.PurchaseService>().RestoreAsync(silent: true);
+        }
+        catch { }
+    }
+
     private async Task LoadSavedOptionsAsync()
     {
         try
         {
             var settings = _services.GetRequiredService<FaceVault.Core.Data.Repositories.SettingsRepository>();
             var o = _services.GetRequiredService<FaceVault.Core.Models.RecognitionOptions>();
-            o.StrongMatchThreshold = await settings.GetFloatAsync(FaceVault.Core.Data.SettingKeys.StrongThreshold, o.StrongMatchThreshold);
+            var model = _services.GetRequiredService<FaceVault.Core.Models.EmbeddingModelSpec>();   // thresholds are saved per model: score scales differ
+            o.StrongMatchThreshold = await settings.GetFloatAsync(model.SettingKey(FaceVault.Core.Data.SettingKeys.StrongThreshold), o.StrongMatchThreshold);
             o.PossibleMatchThreshold = Math.Max(0.2f, o.StrongMatchThreshold - 0.13f);
-            o.ClusterThreshold = await settings.GetFloatAsync(FaceVault.Core.Data.SettingKeys.ClusterThreshold, o.ClusterThreshold);
+            o.ClusterThreshold = await settings.GetFloatAsync(model.SettingKey(FaceVault.Core.Data.SettingKeys.ClusterThreshold), o.ClusterThreshold);
             await _services.GetRequiredService<FaceVault.Core.Data.Repositories.ScanJobRepository>().RecoverInterruptedAsync();
         }
         catch (Exception ex) { WriteCrashLog("INIT", ex); }

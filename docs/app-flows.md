@@ -13,6 +13,13 @@ and rejecting are all user actions, and almost all of them can be undone.
 ## 1. Tabs and how they connect
 
 ```
+Home ─┬─ scan pill ──► Scan
+      ├─ number tiles ──► Photos / People
+      ├─ Needs you ──► Name people / Confirm matches / Not grouped yet / Review merges / People (duplicate check)
+      ├─ Favourites (starred people) ──► Person page      ＋ Add / ☆ on the person page or ⋯ on People
+      ├─ Most photographed ──► Person page
+      └─ Recent photos ──► Tag faces        (the app opens here)
+
 Photos ─┬─ pick/open a photo ──► Tag faces ──► Deep match (optional, per face)
         └─ Browse by: All | Date (year → month → day)
 
@@ -30,6 +37,16 @@ Scan ─┬─ Scan for new photos (incremental, pausable, resumable)
 
 Settings ─ theme, tile size, scan mode, matching strictness, storage, rebuild/delete
 ```
+
+---
+
+### Home (dashboard)
+
+The first tab. Read-only summary and shortcuts: it never starts a scan or a duplicate search by itself.
+Numbers and sections load top-down (placeholders first); leaving the page cancels loading.
+Favourites are people flagged with a star (`IsFavorite`, schema v5): shown on Home, listed first on People,
+hidden while a person is removed or no longer tracked. The Core side is `DashboardService`; the screen is
+`HomeViewModel`/`HomePage`. Manual checks: scenario 24 in `manual-test-scenarios.md`.
 
 ---
 
@@ -83,25 +100,47 @@ date.
 
 ### 3.1 Business scenario: browse and tag a photo
 
-1. User opens **Photos**. The hero shows a 3-photo collage and totals (photos / faces / named).
+1. User opens **Photos**. A compact toolbar shows the title with a stats line ("89 faces · 16 photos
+   · 0 named"), **＋ Choose a photo**, the Browse chips and the tag filter, with the grid right below.
 2. **Choose a photo** uses the system picker; whatever is picked is imported (kept in private
    storage, since it may not be a library asset) and opened directly.
 3. Tapping any tile opens **Tag faces** for that photo (detail below).
-4. **Needs tagging** filter hides photos where every detected face already has a confirmed name.
+4. A three-way filter — **All / Needs tagging / Tagged** — narrows the grid to photos still
+   needing a name, or ones where every detected face is already confirmed.
 
 ### 3.2 Business scenario: browse by date
 
-1. Tap the **Date** chip (next to **All**). A list of years appears — only years that actually
-   have photos, newest first.
-2. Tap a year → months with photos, newest first. Tap a month → days with photos. Tap a day → the
-   normal photo grid, filtered to just that day.
-3. **‹ Back** steps up one level at a time (day → days → months → years); tapping **All** at any
-   point returns to the normal paged list.
-4. This is all computed client-side from each photo's date (`PhotoDateTree`) — no extra scan or
-   schema change was needed. (A **Folder** browse mode was considered but needs a schema change
-   plus a rescan to record each photo's folder — not built.)
+Two display modes, chosen in **Settings → Browsing photos → Date view style** (continuous scroll
+is the default):
 
-### 3.3 Business rule: tile size
+- **Continuous scroll** (default): one scrolling grid with section labels ("March 2, 2026" or
+  "March 2026", depending on **Group headers** in Settings: by day or by month) — no separate
+  screens to tap into, the way most gallery apps show dates.
+- **Years/months/days** (the original drill-down): tap **Date** → a list of years with photos,
+  newest first → tap a year → months → tap a month → days → tap a day → the normal photo grid for
+  just that day. **‹ Back** steps up one level at a time.
+
+Both are computed client-side from each photo's date (`PhotoDateTree` in Core) — no extra scan or
+schema change needed either way.
+
+### 3.3 Business scenario: browse by folder
+
+1. A **Folders** chip appears next to All/Date only when the library actually has more than one
+   folder/album.
+2. Tapping it shows every folder as a card with a cover photo (preferring one with faces), its name
+   and photo count; tapping a card shows just its photos (the normal grid). **‹ Folders** returns.
+3. **⋯ → Hide from this list** on a folder card keeps it out of this list from then on (a **Hidden
+   folders (N)** button reveals them again) — a display filter only, kept entirely separate from
+   Settings → Scan → Choose folders (which controls what gets *scanned*), specifically so browsing
+   never risks racing an in-progress scan.
+4. **Deliberate scope limit:** this is folder-list-then-photos (one level), not a single continuous
+   scroll spanning every folder's photos with sticky folder headers. iOS albums can overlap (one
+   photo in several albums, with no cheap way to get "this photo's folder" for every photo in one
+   pass) in a way Android's single-bucket-per-photo model doesn't, so a true cross-folder
+   continuous view would need a schema change and a per-platform backfill that wasn't attempted
+   here, in favour of something that works safely on every platform now.
+
+### 3.4 Business rule: tile size
 
 Settings → Appearance → **Face & people tile size** (Small / Medium / Large / X-Large) scales how
 many columns every face/people grid shows (Photos, People, Person, matches, unsorted faces) — more
@@ -178,8 +217,10 @@ mistakes in bulk.
 
 ### 6.1 Business scenario: everyday browsing
 
-1. Hero shows an avatar stack and counts: named / to name / faces not grouped.
-2. **Next steps** card (hidden once in merge mode) offers whichever applies: **Name** people,
+1. A header row holds the title and every page action (Merge history, Stopped tracking, Recently
+   removed, **Select**). Below it, a one-line stats strip: avatars, people / named / to name / faces
+   not grouped.
+2. Slim **Next steps** banners (hidden while selecting) offer whichever applies: **Name** people,
    **Confirm** matches, **Review** merge suggestions — the app checks for duplicate people
    automatically in the background and reports "Found N possible matches" when it finds some.
 3. Opening a person goes to the **Person page** (section 7).
@@ -198,7 +239,7 @@ mistakes in bulk.
    - Undo reverses all of the above exactly: restores the absorbed person(s) with their original
      links, and restores whatever the target had before (including its name).
 
-### 6.3 Business scenario: stop tracking someone (reversible "soft delete")
+### 6.3 Business scenario: stop tracking someone (reversible, stays active)
 
 1. From the Person page, or via multi-select on People → **Stop tracking**.
 2. The person disappears from People, merge suggestions, and naming — but their existing face
@@ -206,10 +247,38 @@ mistakes in bulk.
    unknown person.
 3. **Stopped tracking (N)** on People opens the hidden list; **Track again** brings them straight
    back.
-4. **Remove this person** (Person page footer) is the real, non-reversible delete: removes the
-   person and their tags. Original photos are never touched either way.
 
-### 6.4 Business scenario: guided duplicate review ("Review merges")
+### 6.4 Business scenario: removing a person (reversible trash, not instant deletion)
+
+1. **Remove this person** (Person page footer), or **Remove** from the long-press sheet (6.6).
+2. The person disappears from People — but it's a trash, not an immediate hard delete: their links
+   are left exactly as they are (so a restore is perfect) and they're treated as ignored meanwhile,
+   so none of their faces leak into matches/merge-suggestions/quick-confirm while removed.
+3. **Recently removed (N)** on People lists them with how long ago they were removed and how many
+   days are left (30 by default) before they're purged for good; **Restore** brings them back
+   exactly; **Remove for good** deletes immediately instead of waiting out the retention window.
+4. Past the retention window, they're purged automatically and unrecoverably the next time People
+   loads. Original photos are never touched by any of this.
+
+### 6.5 Business scenario: quick per-person actions (long-press)
+
+1. Long-press (tap and hold) a person's card on People, outside of merge mode, for a sheet: **Merge
+   with…**, **Stop tracking**, **Remove**, **Cancel** — the same outcomes as 6.2/6.3/6.4 without
+   entering multi-select mode first.
+2. **Merge with…** opens a picker of the other people; if neither side is named, it stops and asks
+   you to name one first (merging two unnamed people is never automatic); otherwise the named one
+   survives, with the usual confirm dialog and Undo banner.
+
+### 6.6 Business scenario: merge history (view-only audit trail)
+
+1. **Merge history** on People lists every merge made ("X → Y", face count, date/time), newest
+   first, with names captured as a snapshot at merge time — renaming the survivor afterwards
+   doesn't rewrite the history entry.
+2. This is a record, not a second undo mechanism: reverse a specific merge from its own Undo
+   banner right after it happens, or fix an individual face later from that person's Confirmed tab
+   (section 8.3).
+
+### 6.7 Business scenario: guided duplicate review ("Review merges")
 
 1. People checks for likely-duplicate pairs in the background (`MergeSuggestionService`) and shows
    a banner once it finds some.
@@ -373,6 +442,8 @@ confirms the ticked faces onto that person (section 8.4), with undo.
 | **Theme** | Dark / Light — applied immediately app-wide. |
 | **Face & people tile size** | Small/Medium/Large/X-Large — scales every face/people grid's column count live. |
 | **Scan mode** | Balanced / Fast / Battery Saver — pipeline depth only (section 2). |
+| **Date view style** | Continuous scroll (default) or Years/months/days — how Photos' Date browse mode looks (section 3.2). |
+| **Group headers** | By day (default) or by month — section label granularity for the continuous date view. |
 | **Matching strictness** | Two sliders: strong-match threshold and clustering threshold (raw cosine, advanced/rarely needed). |
 | **Storage used by FaceVault** | Database, face-thumbnail cache, photo-preview cache, and picked-photo copies, each sized separately, plus a total. Shows the "picked" row only once something's been imported via the system picker. |
 | **Rebuild face index** | Marks every photo stale and re-scans the library from scratch (names are kept where the same groups survive). |
@@ -400,6 +471,11 @@ be a library asset — shown separately in storage).
 - **Nothing here needs a name first.** The "name them first" gate that used to block the matches
   workspace for unnamed people was removed — it was blocking the only path to unmerge/unlink an
   unnamed group.
+- **Wide screens get their own layouts.** At 900 points or wider (iPad landscape, desktop), pages
+  rearrange rather than stretch: browsing pages put their actions in one toolbar or sidebar and give
+  the rest to the grid; detail pages (Person, Tag faces, Deep match, Find & confirm) go master/detail;
+  card pages (Scan, Settings, lists) use two or three columns; single-task flows (Name people, Same
+  person?) stay centred. The design for every screen is in `docs/mockups/wide-layout.html`.
 
 ---
 

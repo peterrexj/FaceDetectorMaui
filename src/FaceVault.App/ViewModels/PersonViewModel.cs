@@ -1,3 +1,4 @@
+using FaceVault.App.Controls;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,7 +9,7 @@ using FaceVault.Core.Services;
 
 namespace FaceVault.App.ViewModels;
 
-public sealed partial class ReviewFaceItem : ObservableObject
+public sealed partial class ReviewFaceItem : BusyViewModel
 {
     public required Guid FaceId { get; init; }
     public ImageSource? Thumbnail { get; init; }
@@ -16,7 +17,7 @@ public sealed partial class ReviewFaceItem : ObservableObject
 
 public sealed partial class PersonViewModel(
     PersonRepository persons, PhotoRepository photos, FaceRepository faces, PersonService personService,
-    PhotoImageService images, IPhotoThumbnailStore thumbs, PersonMatchService matches) : ObservableObject
+    PhotoImageService images, IPhotoThumbnailStore thumbs, PersonMatchService matches, FreeTierService gate) : BusyViewModel
 {
     public ObservableCollection<PhotoItem> Photos { get; } = [];
     public ObservableCollection<ReviewFaceItem> Review { get; } = [];
@@ -30,10 +31,11 @@ public sealed partial class PersonViewModel(
     [RelayCommand]
     private async Task StopTrackingAsync()
     {
-        var ok = await Shell.Current.DisplayAlertAsync("Stop tracking",
+        var ok = await Shell.Current.AlertAsync("Stop tracking",
             $"Hide {Title} from People and suggestions? New photos of them are quietly filed under them instead of appearing as new people. You can track them again from People › Stopped tracking.", "Stop tracking", "Cancel");
         if (!ok) return;
-        await personService.SetIgnoredAsync([PersonId], true);
+        try { await personService.SetIgnoredAsync([PersonId], true); }
+        catch (PremiumRequiredException pre) { await Paywall.OpenAsync(pre.Feature); return; }
         await Shell.Current.GoToAsync("..");
     }
 
@@ -47,6 +49,15 @@ public sealed partial class PersonViewModel(
     [ObservableProperty] private ImageSource? avatar;
     [ObservableProperty] private bool hasReview;
     [ObservableProperty] private bool isNamed;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(FavoriteText))] private bool isFavorite;
+    public string FavoriteText => IsFavorite ? "★ In your favourites" : "☆ Add to favourites";
+
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync()
+    {
+        IsFavorite = !IsFavorite;
+        await personService.SetFavoriteAsync(PersonId, IsFavorite);
+    }
     public Guid PersonId { get; private set; }
     private CancellationTokenSource? _thumbCts;
 
@@ -56,6 +67,7 @@ public sealed partial class PersonViewModel(
         foreach (var item in Photos.ToList())
         {
             if (ct.IsCancellationRequested) return;
+            if (PageToken.IsCancellationRequested) { WasInterrupted = true; return; }
             try
             {
                 var path = await images.GetThumbnailPathAsync(item.PhotoId);
@@ -66,18 +78,23 @@ public sealed partial class PersonViewModel(
         }
     }
 
-    public async Task LoadAsync(Guid id)
+    public Task LoadAsync(Guid id) => RunAsync("Opening…", () => LoadCoreAsync(id));
+
+    private async Task LoadCoreAsync(Guid id)
     {
         PersonId = id;
         var p = await persons.GetAsync(id);
         if (p == null) { await Shell.Current.GoToAsync(".."); return; }
-        IsNamed = p.IsNamed;
+        if (!await gate.IsUnlockedAsync(id)) { await Shell.Current.GoToAsync(".."); await Paywall.OpenAsync("Opening every person"); return; }
+        IsNamed = p.IsNamed; IsFavorite = p.IsFavorite;
         Title = p.IsNamed ? p.DisplayName! : "Unnamed person";
         NameText = p.DisplayName ?? "";
         var tp = p.RepresentativeFaceId is { } fid ? thumbs.GetFaceThumbnailPath(fid) : null;
         Avatar = tp == null ? null : ImageSource.FromFile(tp);
 
+        PageToken.ThrowIfCancellationRequested();
         var list = await photos.GetPhotosForPersonAsync(id);
+        PageToken.ThrowIfCancellationRequested();
         CountText = list.Count == 1 ? "1 photo" : $"{list.Count} photos";
         PhotoValue = list.Count.ToString("N0");
         var personFaces = await faces.GetForPersonAsync(id);
@@ -124,22 +141,34 @@ public sealed partial class PersonViewModel(
     [RelayCommand]
     private async Task SaveNameAsync()
     {
-        await personService.RenameAsync(PersonId, NameText);
-        await LoadAsync(PersonId);
+        try
+        {
+            await personService.RenameAsync(PersonId, NameText);
+            await LoadAsync(PersonId);
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
     }
 
     [RelayCommand]
     private async Task NotThisPersonAsync(ReviewFaceItem item)
     {
-        await personService.RejectFaceAsync(PersonId, item.FaceId);
-        await LoadAsync(PersonId);
+        try
+        {
+            await personService.RejectFaceAsync(PersonId, item.FaceId);
+            await LoadAsync(PersonId);
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
     }
 
     [RelayCommand]
     private async Task ConfirmFaceAsync(ReviewFaceItem item)
     {
-        await personService.ConfirmFaceAsync(PersonId, item.FaceId);
-        await LoadAsync(PersonId);
+        try
+        {
+            await personService.ConfirmFaceAsync(PersonId, item.FaceId);
+            await LoadAsync(PersonId);
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
     }
 
     [RelayCommand]
@@ -149,10 +178,14 @@ public sealed partial class PersonViewModel(
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        var ok = await Shell.Current.DisplayAlertAsync("Remove person",
-            "This removes the person and their tags. Your photos are not touched.", "Remove", "Cancel");
+        var ok = await Shell.Current.AlertAsync("Remove person",
+            $"Remove {Title}? They'll be kept in “Recently removed” for {PersonService.TrashRetentionDays} days in case you change your mind. Your photos are never touched.", "Remove", "Cancel");
         if (!ok) return;
-        await personService.DeletePersonAsync(PersonId);
-        await Shell.Current.GoToAsync("..");
+        try
+        {
+            await personService.DeletePersonAsync(PersonId);
+            await Shell.Current.GoToAsync("..");
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
     }
 }

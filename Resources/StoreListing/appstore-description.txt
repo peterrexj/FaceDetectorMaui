@@ -1,0 +1,40 @@
+Who is in all those photos? FaceVault finds the faces, groups the people, and lets you name them once.
+
+Everything happens on your device. There is no account, no cloud and no upload: your photos and the face data stay on your phone.
+
+HOW IT WORKS
+• Scan your library, or just the folders you choose
+• FaceVault finds every face and groups the look-alikes into people
+• Name a person once, and tap to see every photo they are in
+
+NAME PEOPLE YOUR WAY
+• A guided "who is this?" flow takes you through one person at a time
+• Tap a face in any photo to name it
+• Names you have used before are suggested as you type
+• Merge two people who turn out to be the same person
+
+FIND MORE PHOTOS OF THE SAME PERSON
+• Deep match shows faces that look like someone you named
+• Strong matches are ticked for you; you decide what to add
+• Confirm likely matches in one tap
+• Copies of the same picture are recognised and handled automatically
+
+BUILT FOR BIG LIBRARIES
+• Handles thousands of photos and faces
+• Scanning pauses and resumes, and picks up where it left off
+• Photos, people and faces load as you scroll
+
+FREE TO TRY, UNLOCK ONCE
+• The free version scans your first 100 photos and lets you name and manage the 2 people who appear most
+• One in-app purchase unlocks your whole library and everyone in it: no subscription, no account
+• "Restore purchase" in Settings brings it back on a new phone
+
+PRIVATE BY DESIGN
+• Works offline. Your photos and face data never leave your device
+• No account, no ads, no tracking
+• You stay in control: delete all face data at any time in Settings
+• Your photos are never copied or changed
+
+Dark and light themes.
+
+FaceVault matches faces by how similar they look. It can make mistakes, so please review matches before relying on them.

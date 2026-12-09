@@ -3,6 +3,7 @@
     x:Class="FaceVault.App.Views.UnsortedFacesPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:svc="clr-namespace:FaceVault.App.Services"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
     xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
@@ -12,7 +13,7 @@
     Shell.TitleColor="{DynamicResource FaceAppFg}"
     x:DataType="vm:UnsortedFacesViewModel"
     Title="Not grouped yet">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,0" RowSpacing="10">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="{StaticResource PagePaddingList}" RowSpacing="12">
         <Label Text="{Binding Subtitle}" Style="{StaticResource MutedLabel}" FontSize="14" />
         <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None" RemainingItemsThreshold="12" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
             <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="90" MinSpan="3" MaxSpan="16" /></CollectionView.Behaviors>
@@ -25,7 +26,7 @@
             </CollectionView.EmptyView>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:UnsortedFace">
-                    <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" HeightRequest="78" Background="{DynamicResource FaceAppSurface}">
+                    <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" HeightRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=FaceBoxHeight}" Background="{DynamicResource FaceAppSurface}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UnsortedFacesViewModel}}, Path=TapCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
@@ -54,14 +55,18 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <VerticalStackLayout Grid.Row="2" Spacing="8" Padding="0,0,0,12" IsVisible="{Binding IsPicking}" Style="{StaticResource CenteredContent}">
+        <!-- Pinned bar across the bottom; the add button sits on the right (full width on a phone, capped on wide screens). -->
+        <VerticalStackLayout Grid.Row="2" Spacing="8" Padding="0,0,0,12" IsVisible="{Binding IsPicking}">
             <Border Style="{StaticResource CardStyle}" Padding="12,10" IsVisible="{Binding HasReceipt}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <Label Text="{Binding ReceiptText}" VerticalOptions="Center" FontSize="14" />
                     <Button Grid.Column="1" Text="Undo" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding UndoCommand}" AutomationId="UnsortedUndoButton" />
                 </Grid>
             </Border>
-            <Button Text="{Binding AddText}" Command="{Binding AddSelectedCommand}" IsVisible="{Binding HasSelection}" AutomationId="UnsortedAddButton" />
+            <Grid IsVisible="{Binding HasSelection}" ctl:Responsive.WideColumns="*,360" ctl:Responsive.NarrowColumns="*">
+                <Button Text="{Binding AddText}" Command="{Binding AddSelectedCommand}" AutomationId="UnsortedAddButton"
+                        ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,0" />
+            </Grid>
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
     Shell.TabBarIsVisible="False"
     Shell.BackgroundColor="{DynamicResource FaceAppBg}"
@@ -11,10 +12,11 @@
     Shell.TitleColor="{DynamicResource FaceAppFg}"
     x:DataType="vm:IgnoredPeopleViewModel"
     Title="Stopped tracking">
-    <Grid RowDefinitions="Auto,*" Padding="16,8,16,0" RowSpacing="10">
+    <Grid RowDefinitions="Auto,*" Padding="{StaticResource PagePaddingList}" RowSpacing="12">
         <Label Text="These people are hidden from People and suggestions. New photos of them are still filed under them quietly." Style="{StaticResource MutedLabel}" FontSize="14" />
-        <CollectionView Grid.Row="1" ItemsSource="{Binding People}" SelectionMode="None" Style="{StaticResource CenteredContent}">
-            <CollectionView.ItemsLayout><LinearItemsLayout Orientation="Vertical" ItemSpacing="8" /></CollectionView.ItemsLayout>
+        <CollectionView Grid.Row="1" ItemsSource="{Binding People}" SelectionMode="None">
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="340" MinSpan="1" MaxSpan="3" UseTileSize="False" /></CollectionView.Behaviors>
+            <CollectionView.ItemsLayout><GridItemsLayout Orientation="Vertical" Span="1" HorizontalItemSpacing="10" VerticalItemSpacing="10" /></CollectionView.ItemsLayout>
             <CollectionView.EmptyView>
                 <Label Text="Nobody is hidden." Style="{StaticResource MutedLabel}" HorizontalOptions="Center" Margin="0,40" />
             </CollectionView.EmptyView>
@@ -29,7 +31,7 @@
                                 <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="16" LineBreakMode="TailTruncation" />
                                 <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" />
                             </VerticalStackLayout>
-                            <Button Grid.Column="2" Text="Track again" HeightRequest="38" Padding="14,0"
+                            <Button Grid.Column="2" Text="Track again" HeightRequest="36" Padding="14,0"
                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:IgnoredPeopleViewModel}}, Path=TrackAgainCommand}" CommandParameter="{Binding .}" />
                         </Grid>
                     </Border>

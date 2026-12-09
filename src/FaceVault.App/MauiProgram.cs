@@ -14,6 +14,8 @@ namespace FaceVault.App;
 
 public static class MauiProgram
 {
+    public const string ModelPrefKey = "embedding_model";
+
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
@@ -31,11 +33,22 @@ public static class MauiProgram
 
         // Infrastructure — everything is local; there is no networking code in this app.
         s.AddSingleton<ThemeService>();
-        s.AddSingleton(new RecognitionOptions());
+        s.AddSingleton<PremiumState>(); s.AddSingleton<IPremiumState>(sp => sp.GetRequiredService<PremiumState>());
+        s.AddSingleton<PurchaseService>(); s.AddSingleton<FreeTierService>();
+        s.AddTransient<PaywallViewModel>(); s.AddTransient<PaywallPage>();
+        // Which face-recognition model is in use (Release = the commercially usable one; Debug can switch, see Settings).
+        var model = EmbeddingModels.ById(Preferences.Default.Get(ModelPrefKey, EmbeddingModels.Default.Id));
+#if !DEBUG
+        if (model.ResearchOnly) model = EmbeddingModels.SFace;   // a research-only model must never run in a release build
+#endif
+        MatchScale.Configure(model);
+        s.AddSingleton(model);
+        s.AddSingleton(RecognitionOptions.For(model));
         s.AddSingleton(new FaceDatabase(AppPaths.Database));
         s.AddSingleton<PhotoRepository>();
         s.AddSingleton<FaceRepository>();
         s.AddSingleton<PersonRepository>();
+        s.AddSingleton<MergeHistoryRepository>();
         s.AddSingleton<ScanJobRepository>();
         s.AddSingleton<SettingsRepository>();
         s.AddSingleton<IPhotoThumbnailStore, FileThumbnailStore>();
@@ -46,7 +59,7 @@ public static class MauiProgram
         s.AddSingleton<PlatformFaceDetector>();
         s.AddSingleton<IFaceDetector>(sp => new TiledFaceDetector(sp.GetRequiredService<PlatformFaceDetector>()));
         s.AddSingleton<IFacePreprocessor, SkiaFacePreprocessor>();
-        s.AddSingleton<IFaceEmbedder, OnnxFaceEmbedder>();
+        s.AddSingleton<IFaceEmbedder>(sp => new OnnxFaceEmbedder(sp.GetRequiredService<EmbeddingModelSpec>()));
         s.AddSingleton<PhotoImageService>();
 
         // Core services
@@ -62,6 +75,8 @@ public static class MauiProgram
 
         // UI
         s.AddSingleton<AppShell>();
+        s.AddSingleton<DashboardService>();
+        s.AddSingleton<HomeViewModel>(); s.AddSingleton<HomePage>();
         s.AddSingleton<PhotosViewModel>(); s.AddSingleton<PhotosPage>();
         s.AddSingleton<PeopleViewModel>(); s.AddSingleton<PeoplePage>();
         s.AddSingleton<ScanViewModel>(); s.AddSingleton<ScanPage>();
@@ -73,7 +88,10 @@ public static class MauiProgram
         s.AddTransient<FolderPickerViewModel>(); s.AddTransient<FolderPickerPage>();
         s.AddTransient<QuickConfirmViewModel>(); s.AddTransient<QuickConfirmPage>();
         s.AddTransient<DeepMatchViewModel>(); s.AddTransient<DeepMatchPage>();
+        s.AddTransient<CleanupPeopleViewModel>(); s.AddTransient<CleanupPeoplePage>();
         s.AddTransient<IgnoredPeopleViewModel>(); s.AddTransient<IgnoredPeoplePage>();
+        s.AddTransient<RecentlyRemovedViewModel>(); s.AddTransient<RecentlyRemovedPage>();
+        s.AddTransient<MergeHistoryViewModel>(); s.AddTransient<MergeHistoryPage>();
         s.AddTransient<PersonMatchesViewModel>(); s.AddTransient<PersonMatchesPage>();
         s.AddTransient<UnsortedFacesViewModel>(); s.AddTransient<UnsortedFacesPage>();
 

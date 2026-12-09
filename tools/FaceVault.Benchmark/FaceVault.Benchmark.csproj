@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Developer tool: compares face-recognition models on a folder of labelled photos. Not part of the app. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);BENCHMARK</DefineConstants>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FaceVault.Benchmark</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
+    <PackageReference Include="SkiaSharp" Version="4.152.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="4.152.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FaceVault.Core\FaceVault.Core.csproj" />
+    <!-- The app's own detector and aligner, so the benchmark sees exactly what the app feeds the model. -->
+    <Compile Include="..\..\src\FaceVault.App\Services\ScrfdFaceDetector.cs" Link="Shared\ScrfdFaceDetector.cs" />
+    <Compile Include="..\..\src\FaceVault.App\Services\SkiaFacePreprocessor.cs" Link="Shared\SkiaFacePreprocessor.cs" />
+  </ItemGroup>
+</Project>

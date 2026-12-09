@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.CleanupPeoplePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:svc="clr-namespace:FaceVault.App.Services"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:CleanupPeopleViewModel"
+    Title="Clean up people">
+    <Grid RowDefinitions="*,Auto" Padding="{StaticResource PagePaddingList}">
+        <CollectionView ItemsSource="{Binding People}" SelectionMode="None" RemainingItemsThreshold="8" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+            <CollectionView.Header>
+                <VerticalStackLayout Spacing="12" Padding="0,0,0,12">
+                    <Label Text="Pick a group, select them all, then stop tracking or remove. Both can be undone." Style="{StaticResource MutedLabel}" FontSize="14" />
+                    <Border Style="{StaticResource CardStyle}" Padding="14,12">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Show" Style="{StaticResource CapsLabel}" />
+                            <Picker ItemsSource="{Binding Filters}" SelectedIndex="{Binding FilterIndex}" TextColor="{DynamicResource FaceAppFg}" AutomationId="CleanupFilter" />
+                            <Label Text="{Binding Summary}" Style="{StaticResource MutedLabel}" />
+                            <FlexLayout Wrap="Wrap">
+                                <Button Text="Select all shown" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Margin="0,0,8,0" Command="{Binding SelectAllCommand}" AutomationId="CleanupSelectAll" />
+                                <Button Text="Clear" Style="{StaticResource GhostButton}" HeightRequest="36" Padding="14,0" Command="{Binding ClearSelectionCommand}" IsVisible="{Binding HasSelection}" AutomationId="CleanupClear" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                    <ctl:ResultBanner Text="{Binding ResultText}" ToneKey="FaceAppSuccess" IsVisible="{Binding HasResult}" />
+                </VerticalStackLayout>
+            </CollectionView.Header>
+            <CollectionView.EmptyView>
+                <Label Text="Nobody matches this filter." Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,24" IsVisible="{Binding IsEmpty}" />
+            </CollectionView.EmptyView>
+            <CollectionView.Footer>
+                <ActivityIndicator IsRunning="{Binding IsLoadingMore}" IsVisible="{Binding IsLoadingMore}" HeightRequest="32" />
+            </CollectionView.Footer>
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="130" MinSpan="2" MaxSpan="8" /></CollectionView.Behaviors>
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="2" HorizontalItemSpacing="12" VerticalItemSpacing="12" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:PersonItem">
+                    <Border Style="{StaticResource CardStyle}" Background="{DynamicResource FaceAppTileBrush}" Padding="10,12">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsChecked}" Value="True">
+                                <Setter Property="Stroke" Value="{DynamicResource FaceAppAccent}" />
+                                <Setter Property="StrokeThickness" Value="2.5" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CleanupPeopleViewModel}}, Path=ToggleCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid>
+                            <VerticalStackLayout Spacing="6" HorizontalOptions="Center">
+                                <Border StrokeShape="Ellipse" StrokeThickness="0" WidthRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=PersonAvatar}" HeightRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=PersonAvatar}" HorizontalOptions="Center" Background="{DynamicResource FaceAppSurface}">
+                                    <Grid>
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                                        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" Color="{DynamicResource FaceAppAccent}" HeightRequest="22" WidthRequest="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                                    </Grid>
+                                </Border>
+                                <Label Text="{Binding Title}" FontSize="14" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
+                            </VerticalStackLayout>
+                            <Border WidthRequest="24" HeightRequest="24" StrokeShape="RoundRectangle 12" StrokeThickness="0" BackgroundColor="{DynamicResource FaceAppAccent}" HorizontalOptions="End" VerticalOptions="Start" IsVisible="{Binding IsChecked}">
+                                <Label Text="✓" TextColor="White" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,0,8" Padding="12">
+            <VerticalStackLayout Spacing="10">
+                <VerticalStackLayout Spacing="6" IsVisible="{Binding IsActing}" AutomationId="CleanupProgress">
+                    <Label Text="{Binding ActText}" FontSize="14" />
+                    <ProgressBar Progress="{Binding ActProgress}" />
+                    <Label Text="Keep this screen open until it finishes." Style="{StaticResource MutedLabel}" FontSize="12" />
+                </VerticalStackLayout>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding SelectionText}" VerticalOptions="Center" Style="{StaticResource MutedLabel}" FontSize="14" />
+                    <Button Grid.Column="1" Text="Stop tracking" Style="{StaticResource SecondaryButton}" Command="{Binding CleanupStopTrackingCommand}" IsEnabled="{Binding CanAct}" AutomationId="CleanupStopTracking" />
+                    <Button Grid.Column="2" Text="Remove" Style="{StaticResource DangerButton}" Command="{Binding CleanupRemoveCommand}" IsEnabled="{Binding CanAct}" AutomationId="CleanupRemove" />
+                </Grid>
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

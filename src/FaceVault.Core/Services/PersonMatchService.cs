@@ -24,7 +24,7 @@ public sealed record RejectReceipt(Guid PersonId, IReadOnlyList<Guid> FaceIds, I
 /// reject them in bulk. Accepting moves the faces into the person as confirmed; groups left empty (and unnamed) disappear.
 /// </summary>
 public sealed class PersonMatchService(
-    FaceRepository faces, PersonRepository persons, PersonService personService, IFaceEmbedder embedder, RecognitionOptions options)
+    FaceRepository faces, PersonRepository persons, PersonService personService, IFaceEmbedder embedder, RecognitionOptions options, FreeTierService? gate = null)
 {
     /// <summary>Lowest match worth showing (the model's own "possible" level).</summary>
     public const int MinPercent = 50;
@@ -84,6 +84,7 @@ public sealed class PersonMatchService(
     /// <summary>Move the given faces into the person as confirmed, in one step. Returns a receipt for <see cref="UndoAsync"/>.</summary>
     public async Task<AcceptReceipt> AcceptAsync(Guid personId, IReadOnlyCollection<PersonMatch> matches)
     {
+        if (gate != null) await gate.RequirePersonAsync(personId, "Adding matches");
         var person = await persons.GetAsync(personId) ?? throw new InvalidOperationException("Person not found.");
         var removed = new List<PersonFaceEntity>();
         var added = new List<PersonFaceEntity>();

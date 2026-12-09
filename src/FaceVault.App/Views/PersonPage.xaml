@@ -12,14 +12,21 @@
     Shell.TitleColor="{DynamicResource FaceAppFg}"
     x:DataType="vm:PersonViewModel"
     Title="{Binding Title}">
-    <!-- One virtualized grid for everything: the header (hero + review) scrolls with it, so thousands of photos stay cheap. -->
-    <CollectionView ItemsSource="{Binding Photos}" SelectionMode="None" Margin="16,0" AutomationId="PersonPhotoGrid">
+    <!-- Narrow: one virtualized grid, with the person's details as its header and the actions as its footer.
+         Wide: the details + actions move into the left side panel (see code-behind) and the photos fill the right. -->
+    <Grid ColumnSpacing="20" ctl:Responsive.WideColumns="380,*" ctl:Responsive.NarrowColumns="*">
+    <ScrollView ctl:Responsive.Show="Wide" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+        <VerticalStackLayout x:Name="SideStack" Spacing="16" Padding="16,12,0,16" />
+    </ScrollView>
+    <CollectionView x:Name="PhotoGrid" ItemsSource="{Binding Photos}" SelectionMode="None" Margin="16,0" AutomationId="PersonPhotoGrid"
+                    ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,0">
         <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="120" MinSpan="3" MaxSpan="10" /></CollectionView.Behaviors>
         <CollectionView.ItemsLayout>
             <GridItemsLayout Orientation="Vertical" Span="3" HorizontalItemSpacing="6" VerticalItemSpacing="6" />
         </CollectionView.ItemsLayout>
         <CollectionView.Header>
-            <VerticalStackLayout Spacing="12" Padding="0,12,0,8" Style="{StaticResource CenteredContent}">
+            <VerticalStackLayout x:Name="HeaderHost" Spacing="12" Padding="0,12,0,8">
+            <VerticalStackLayout x:Name="Details" Spacing="12">
                 <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPersonBrush}" Padding="16,14">
                     <VerticalStackLayout Spacing="10">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
@@ -46,6 +53,7 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <Button Text="{Binding FavoriteText}" Style="{StaticResource SecondaryButton}" Command="{Binding ToggleFavoriteCommand}" AutomationId="PersonFavoriteButton" />
                 <Button Text="{Binding MatchesText}" Command="{Binding OpenMatchesCommand}" AutomationId="PersonMatchesButton" />
 
                 <ctl:SectionCard Title="Is this them?" Subtitle="These faces look least like the rest of the group. Confirm the right ones and remove the wrong ones." StripKey="FaceAppWarning" IsVisible="{Binding HasReview}">
@@ -57,15 +65,15 @@
                                         <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
                                     </Border>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
-                                        <Button Text="✓" Padding="0" MinimumHeightRequest="36" FontSize="16" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=ConfirmFaceCommand}" CommandParameter="{Binding .}" />
-                                        <Button Grid.Column="1" Text="✕" Padding="0" MinimumHeightRequest="36" FontSize="16" Style="{StaticResource DangerButton}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=NotThisPersonCommand}" CommandParameter="{Binding .}" />
+                                        <Button Text="✓" Padding="0" FontSize="16" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=ConfirmFaceCommand}" CommandParameter="{Binding .}" />
+                                        <Button Grid.Column="1" Text="✕" Padding="0" FontSize="16" Style="{StaticResource DangerButton}" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:PersonViewModel}}, Path=NotThisPersonCommand}" CommandParameter="{Binding .}" />
                                     </Grid>
                                 </VerticalStackLayout>
                             </DataTemplate>
                         </CollectionView.ItemTemplate>
                     </CollectionView>
                 </ctl:SectionCard>
-
+            </VerticalStackLayout>
                 <Label Text="PHOTOS" Style="{StaticResource CapsLabel}" />
             </VerticalStackLayout>
         </CollectionView.Header>
@@ -88,10 +96,13 @@
             </DataTemplate>
         </CollectionView.ItemTemplate>
         <CollectionView.Footer>
-            <VerticalStackLayout Spacing="10" Margin="0,16,0,16" Style="{StaticResource CenteredContent}">
-                <Button Text="Stop tracking this person" Style="{StaticResource SecondaryButton}" Command="{Binding StopTrackingCommand}" AutomationId="PersonStopTrackingButton" />
-                <Button Text="Remove this person" Style="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" />
+            <VerticalStackLayout x:Name="FooterHost" Margin="0,16,0,16">
+                <VerticalStackLayout x:Name="FooterActions" Spacing="10">
+                    <Button Text="Stop tracking this person" Style="{StaticResource SecondaryButton}" Command="{Binding StopTrackingCommand}" AutomationId="PersonStopTrackingButton" />
+                    <Button Text="Remove this person" Style="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" />
+                </VerticalStackLayout>
             </VerticalStackLayout>
         </CollectionView.Footer>
     </CollectionView>
+    </Grid>
 </ContentPage>

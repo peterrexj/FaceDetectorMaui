@@ -9,8 +9,11 @@ public interface IPhotoLibrary
     IAsyncEnumerable<DevicePhoto> GetPhotosAsync(CancellationToken ct = default);
     /// <summary>The folders (albums) photos live in, with counts. Empty when the platform has no such notion here.</summary>
     Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct = default);
-    /// <summary>Limit <see cref="GetPhotosAsync"/> to these folder ids; null = the whole library.</summary>
+    /// <summary>Limit <see cref="GetPhotosAsync"/> to these folder ids; null = the whole library. Used for scanning —
+    /// don't repurpose this for browsing (see <see cref="GetPhotoIdsInFolderAsync"/>), a scan may be reading it concurrently.</summary>
     IReadOnlyCollection<string>? FolderFilter { get; set; }
+    /// <summary>Every photo id currently in one folder — for browsing by folder. Independent of <see cref="FolderFilter"/>.</summary>
+    Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct = default);
     /// <summary>Returns an oriented JPEG whose long edge is at most <paramref name="maxLongEdge"/>.</summary>
     Task<ImageData?> OpenPhotoAsync(string photoId, int maxLongEdge, CancellationToken ct = default);
 }

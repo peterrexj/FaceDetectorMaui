@@ -15,7 +15,7 @@ public sealed record AnalyzedPhoto(PhotoEntity Photo, ImageData Image, IReadOnly
 /// </summary>
 public sealed class TaggingService(
     PhotoRepository photos, FaceRepository faces, PersonRepository persons, FaceProcessingService processing,
-    PersonService personService, IPhotoThumbnailStore thumbnails, IFaceEmbedder embedder)
+    PersonService personService, IPhotoThumbnailStore thumbnails, IFaceEmbedder embedder, FreeTierService? gate = null)
 {
     /// <param name="forceRedetect">"Look closer": detect again and merge in any faces not already known. Existing faces —
     /// and the names on them — are kept as they are.</param>
@@ -103,16 +103,26 @@ public sealed class TaggingService(
         var person = all.FirstOrDefault(p => p.IsNamed && string.Equals(p.DisplayName, name, StringComparison.OrdinalIgnoreCase));
         if (person == null)
         {
+            if (gate != null) await gate.RequireRoomForNewPersonAsync("Naming another person");
             var now = DateTime.UtcNow;
             person = new PersonEntity { Id = Guid.NewGuid(), DisplayName = name, IsNamed = true, CreatedAt = now, UpdatedAt = now };
             await persons.UpsertAsync(person);
         }
-        await TagFaceAsync(faceId, person.Id);
+        await TagCoreAsync(faceId, person.Id, checkTarget: false);
+        gate?.Invalidate();
         return person.Id;
     }
 
-    public async Task TagFaceAsync(Guid faceId, Guid personId)
+    public Task TagFaceAsync(Guid faceId, Guid personId) => TagCoreAsync(faceId, personId, checkTarget: true);
+
+    private async Task TagCoreAsync(Guid faceId, Guid personId, bool checkTarget)
     {
+        if (gate != null)
+        {
+            if (checkTarget) await gate.RequirePersonAsync(personId, "Tagging this person");
+            var cur = await persons.GetActiveLinkForFaceAsync(faceId);
+            if (cur != null) await gate.RequirePersonAsync(cur.PersonId, "Changing this person");
+        }
         // Moving a face from another person: the old link goes (it was wrong or being corrected).
         var old = await persons.GetActiveLinkForFaceAsync(faceId);
         if (old != null && old.PersonId != personId)

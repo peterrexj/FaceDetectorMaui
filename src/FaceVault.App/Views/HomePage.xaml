@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
+    ios:Page.UseSafeArea="True"
+    x:DataType="vm:HomeViewModel"
+    x:Name="Root"
+    Title="Home">
+    <ContentPage.Resources>
+        <!-- one small face circle (favourites / top people) -->
+        <DataTemplate x:Key="FavoriteTemplate" x:DataType="vm:HomePerson">
+            <VerticalStackLayout WidthRequest="84" Spacing="4" Margin="0,0,12,0">
+                <VerticalStackLayout.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding Source={x:Reference Root}, Path=BindingContext.OpenPersonCommand}" CommandParameter="{Binding .}" />
+                </VerticalStackLayout.GestureRecognizers>
+                <Grid HeightRequest="76" WidthRequest="76">
+                    <Border StrokeShape="RoundRectangle 38" StrokeThickness="2.5" Stroke="{DynamicResource FaceAppAccent}" Background="{DynamicResource FaceAppSurface}" Padding="0">
+                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                    </Border>
+                    <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" HeightRequest="20" WidthRequest="20" HorizontalOptions="Center" VerticalOptions="Center" />
+                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 10" WidthRequest="20" HeightRequest="20" HorizontalOptions="End" VerticalOptions="Start" BackgroundColor="{DynamicResource FaceAppWarning}">
+                        <Label Text="★" FontSize="12" TextColor="#2B1A00" HorizontalOptions="Center" VerticalOptions="Center" />
+                    </Border>
+                </Grid>
+                <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="12" HorizontalTextAlignment="Center" LineBreakMode="TailTruncation" MaxLines="1" />
+                <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" FontSize="11" HorizontalTextAlignment="Center" />
+            </VerticalStackLayout>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="{StaticResource PagePadding}" Spacing="12">
+
+            <!-- Greeting + scan status -->
+            <Grid ColumnSpacing="16" RowSpacing="10"
+                  ctl:Responsive.WideColumns="*,Auto" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <ctl:PageHeader Title="{Binding Greeting}" Subtitle="Here's what's happening in your library" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0" />
+                <HorizontalStackLayout Spacing="8" VerticalOptions="Center" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0">
+                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="12,6" Background="{DynamicResource FaceAppSurface}" VerticalOptions="Center" IsVisible="{Binding ScanPillText, Converter={StaticResource StringToBool}}">
+                        <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding OpenScanCommand}" /></Border.GestureRecognizers>
+                        <Label Text="{Binding ScanPillText}" FontFamily="LatoBold" FontSize="12" TextColor="{Binding ScanPillColor}" />
+                    </Border>
+                    <Button Text="Scan now" Style="{StaticResource SecondaryButton}" HeightRequest="36" Padding="14,0" Command="{Binding OpenScanCommand}" IsVisible="{Binding CanScanNow}" AutomationId="HomeScanNowButton" />
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- Brand-new library -->
+            <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroScanBrush}" IsVisible="{Binding IsEmptyLibrary}" AutomationId="HomeEmptyCard">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Nothing here yet" Style="{StaticResource TitleLabel}" />
+                    <Label Text="Scan your photo library and FaceVault will find the faces and group the people for you." Style="{StaticResource MutedLabel}" FontSize="14" />
+                    <Button Text="Open Scan" Command="{Binding OpenScanCommand}" HorizontalOptions="Start" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Numbers (tap to jump) -->
+            <Grid ColumnSpacing="10" RowSpacing="10"
+                  ctl:Responsive.WideColumns="*,*,*,*" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*,*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <Border Style="{StaticResource TileStyle}" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SeeAllPhotosCommand}" /></Border.GestureRecognizers>
+                    <VerticalStackLayout Spacing="2"><Label Text="{Binding PhotosValue}" FontFamily="LatoBold" FontSize="26" /><Label Text="photos with faces" Style="{StaticResource MutedLabel}" /></VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource TileStyle}" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,1">
+                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SeeAllPeopleCommand}" /></Border.GestureRecognizers>
+                    <VerticalStackLayout Spacing="2"><Label Text="{Binding PeopleValue}" FontFamily="LatoBold" FontSize="26" /><Label Text="people" Style="{StaticResource MutedLabel}" /></VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource TileStyle}" ctl:Responsive.WideCell="0,2" ctl:Responsive.NarrowCell="1,0">
+                    <VerticalStackLayout Spacing="2"><Label Text="{Binding FacesValue}" FontFamily="LatoBold" FontSize="26" /><Label Text="faces found" Style="{StaticResource MutedLabel}" /></VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource TileStyle}" ctl:Responsive.WideCell="0,3" ctl:Responsive.NarrowCell="1,1">
+                    <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding SeeAllPeopleCommand}" /></Border.GestureRecognizers>
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="{Binding NamedValue}" FontFamily="LatoBold" FontSize="26" />
+                        <Label Text="{Binding NamedDetail, StringFormat='named · {0}'}" Style="{StaticResource MutedLabel}" />
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
+
+            <!-- Needs you  |  Favourites + Most photographed -->
+            <Grid ColumnSpacing="20" RowSpacing="12"
+                  ctl:Responsive.WideColumns="*,*" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <VerticalStackLayout Spacing="8" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+                    <Label Text="NEEDS YOU" Style="{StaticResource CapsLabel}" />
+                    <!-- loading placeholders -->
+                    <VerticalStackLayout Spacing="8" IsVisible="{Binding ShowSkeleton}">
+                        <BoxView HeightRequest="56" CornerRadius="14" Color="{DynamicResource FaceAppSurface}" />
+                        <BoxView HeightRequest="56" CornerRadius="14" Color="{DynamicResource FaceAppSurface}" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Needs}" AutomationId="HomeNeeds">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NeedItem">
+                                <Border Style="{StaticResource CardStyle}" Padding="12,10" Background="{DynamicResource FaceAppSurface}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={x:Reference Root}, Path=BindingContext.OpenNeedCommand}" CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                        <Border StrokeThickness="0" StrokeShape="RoundRectangle 10" WidthRequest="36" HeightRequest="36" BackgroundColor="{DynamicResource FaceAppAccentTint}" VerticalOptions="Center">
+                                            <Label Text="{Binding Glyph}" TextColor="{DynamicResource FaceAppAccent}" FontSize="16" HorizontalOptions="Center" VerticalOptions="Center" />
+                                        </Border>
+                                        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                            <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="14" />
+                                            <Label Text="{Binding Detail}" Style="{StaticResource MutedLabel}" FontSize="12" />
+                                        </VerticalStackLayout>
+                                        <Label Grid.Column="2" Text="›" FontSize="22" TextColor="{DynamicResource FaceAppAccent}" VerticalOptions="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Border Style="{StaticResource CardStyle}" Padding="14,12" IsVisible="{Binding ShowCaughtUp}">
+                        <Label Text="You're all caught up ✓" FontFamily="LatoBold" FontSize="14" TextColor="{DynamicResource FaceAppSuccess}" />
+                    </Border>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Spacing="8" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="FAVOURITES" Style="{StaticResource CapsLabel}" />
+                        <Label Grid.Column="1" Text="＋ Add" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" FontSize="12" IsVisible="{Binding HasLoaded}">
+                            <Label.GestureRecognizers><TapGestureRecognizer Command="{Binding AddFavoriteCommand}" /></Label.GestureRecognizers>
+                        </Label>
+                    </Grid>
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" IsVisible="{Binding HasFavorites}">
+                        <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Favorites}" BindableLayout.ItemTemplate="{StaticResource FavoriteTemplate}" AutomationId="HomeFavorites" />
+                    </ScrollView>
+                    <Label Text="Star the people you care about (the ☆ on their page) and they'll show up here." Style="{StaticResource MutedLabel}" FontSize="13" IsVisible="{Binding ShowFavoritesEmpty}" />
+
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding HasTopPeople}">
+                        <Label Text="MOST PHOTOGRAPHED" Style="{StaticResource CapsLabel}" />
+                        <Label Grid.Column="1" Text="All people" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" FontSize="12">
+                            <Label.GestureRecognizers><TapGestureRecognizer Command="{Binding SeeAllPeopleCommand}" /></Label.GestureRecognizers>
+                        </Label>
+                    </Grid>
+                    <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding TopPeople}" IsVisible="{Binding HasTopPeople}" AutomationId="HomeTopPeople">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HomePerson">
+                                <Grid ColumnDefinitions="Auto,100,*,Auto" ColumnSpacing="10" Padding="0,4">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={x:Reference Root}, Path=BindingContext.OpenPersonCommand}" CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+                                    <Border StrokeShape="RoundRectangle 18" StrokeThickness="0" WidthRequest="36" HeightRequest="36" Background="{DynamicResource FaceAppSurface}">
+                                        <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                                    </Border>
+                                    <Label Grid.Column="1" Text="{Binding Title}" FontFamily="LatoBold" FontSize="13" VerticalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" />
+                                    <ProgressBar Grid.Column="2" Progress="{Binding Share}" VerticalOptions="Center" />
+                                    <Label Grid.Column="3" Text="{Binding CountText}" Style="{StaticResource MutedLabel}" VerticalOptions="Center" WidthRequest="64" HorizontalTextAlignment="End" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Grid>
+
+            <!-- Recent photos -->
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0" IsVisible="{Binding HasRecent}">
+                <Label Text="RECENT PHOTOS" Style="{StaticResource CapsLabel}" />
+                <Label Grid.Column="1" Text="See all photos" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" FontSize="12">
+                    <Label.GestureRecognizers><TapGestureRecognizer Command="{Binding SeeAllPhotosCommand}" /></Label.GestureRecognizers>
+                </Label>
+            </Grid>
+            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" IsVisible="{Binding HasRecent}">
+                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Recent}" AutomationId="HomeRecent">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PhotoItem">
+                            <Border StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}" WidthRequest="150" HeightRequest="112" Margin="0,0,10,0">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding Source={x:Reference Root}, Path=BindingContext.OpenPhotoCommand}" CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <Grid>
+                                    <Image Source="{Binding Thumbnail}" Aspect="AspectFill" InputTransparent="True" />
+                                    <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" HeightRequest="22" WidthRequest="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+            </ScrollView>
+
+            <!-- Library health -->
+            <Label Text="LIBRARY HEALTH" Style="{StaticResource CapsLabel}" Margin="0,4,0,0" />
+            <Border Style="{StaticResource CardStyle}" Padding="16,14" Background="{DynamicResource FaceAppSurface}">
+                <Grid ColumnSpacing="24" RowSpacing="12"
+                      ctl:Responsive.WideColumns="*,*" ctl:Responsive.WideRows="Auto"
+                      ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                    <VerticalStackLayout Spacing="6" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+                        <Label Text="Named" Style="{StaticResource MutedLabel}" />
+                        <ProgressBar Progress="{Binding NamedProgress}" />
+                        <Label Text="{Binding NamedText}" FontSize="13" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout Spacing="6" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0">
+                        <Label Text="Storage" Style="{StaticResource MutedLabel}" />
+                        <ProgressBar Progress="{Binding StorageProgress}" />
+                        <Label Text="{Binding StorageText}" FontSize="13" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

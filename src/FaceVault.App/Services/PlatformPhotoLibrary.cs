@@ -39,6 +39,7 @@ public sealed partial class PlatformPhotoLibrary : IPhotoLibrary
 
     public IReadOnlyCollection<string>? FolderFilter { get; set; }
     public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct = default);
+    public partial Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct = default);
     public partial IAsyncEnumerable<DevicePhoto> GetPhotosAsync(CancellationToken ct = default);
     public partial Task<ImageData?> OpenPhotoAsync(string photoId, int maxLongEdge, CancellationToken ct = default);
 }

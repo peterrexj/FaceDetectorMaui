@@ -30,9 +30,11 @@ public sealed record SplitReceipt(
 /// <summary>Matching, clustering and every user correction (name / merge / reject / confirm).</summary>
 public sealed class PersonService(
     FaceRepository faces, PersonRepository persons, IFaceMatcher matcher, IFaceClusterer clusterer,
-    IFaceEmbedder embedder, RecognitionOptions options)
+    IFaceEmbedder embedder, RecognitionOptions options, MergeHistoryRepository history, FreeTierService? gate = null)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    /// <summary>How long a removed person stays in the trash before being purged for good.</summary>
+    public const int TrashRetentionDays = 30;
 
     public event Action? PeopleChanged;
 
@@ -47,13 +49,21 @@ public sealed class PersonService(
             var unassigned = await faces.GetUnassignedWithEmbeddingAsync(embedder.ModelVersion, options.MinQuality);
             return await AssignToExistingCoreAsync(unassigned);
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
     }
 
     // ---- prototypes ------------------------------------------------------------------------
 
+    private List<PersonPrototypes>? _protoCache;
+    /// <summary>Drop cached prototypes (the scan calls this per batch so outside edits are picked up).</summary>
+    public void InvalidatePrototypes() => _protoCache = null;
+    private bool _cacheEnabled;
+    /// <summary>Scan sessions opt in to caching prototypes across photos; everywhere else they're loaded fresh.</summary>
+    public void UseScanCache(bool on) { _cacheEnabled = on; _protoCache = null; }
+
     private async Task<List<PersonPrototypes>> LoadPrototypesAsync()
     {
+        if (_cacheEnabled && _protoCache != null) return _protoCache;
         var result = new List<PersonPrototypes>();
         foreach (var p in await persons.GetAllAsync())
         {
@@ -66,6 +76,7 @@ public sealed class PersonService(
                 .OrderByDescending(f => live[f.Id].IsConfirmed).ThenByDescending(f => f.QualityScore).ToList();
             result.Add(new PersonPrototypes(p.Id, SelectPrototypes(fs), rejected));
         }
+        if (_cacheEnabled) _protoCache = result;
         return result;
     }
 
@@ -85,9 +96,9 @@ public sealed class PersonService(
     // ---- assignment ------------------------------------------------------------------------
 
     /// <summary>Attach freshly embedded faces to existing people when evidence is strong.</summary>
-    public async Task<int> AssignToExistingAsync(IEnumerable<FaceEntity> newFaces)
+    public async Task<int> AssignToExistingAsync(IEnumerable<FaceEntity> newFaces, CancellationToken ct = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(ct);
         try { return await AssignToExistingCoreAsync(newFaces.ToList()); }
         finally { _gate.Release(); }
     }
@@ -144,7 +155,7 @@ public sealed class PersonService(
             if (created > 0) PeopleChanged?.Invoke();
             return created;
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
     }
 
     private static float[] Centroid(IEnumerable<float[]> vs)
@@ -187,6 +198,7 @@ public sealed class PersonService(
     /// <summary>Choose which of the person's faces is their main picture (people list, naming, suggestions).</summary>
     public async Task SetPrimaryFaceAsync(Guid personId, Guid faceId)
     {
+        if (gate != null) await gate.RequirePersonAsync(personId, "Choosing a main photo");
         var p = await persons.GetAsync(personId) ?? throw new InvalidOperationException("Person not found.");
         if (await persons.GetLinkAsync(personId, faceId) == null) throw new InvalidOperationException("That face isn't linked to this person.");
         p.PrimaryFaceId = faceId;
@@ -197,6 +209,7 @@ public sealed class PersonService(
 
     public async Task RenameAsync(Guid personId, string? name)
     {
+        if (gate != null) await gate.RequirePersonAsync(personId, "Renaming this person");
         var p = await persons.GetAsync(personId) ?? throw new InvalidOperationException("Person not found.");
         name = name?.Trim();
         p.DisplayName = string.IsNullOrEmpty(name) ? null : name;
@@ -209,6 +222,11 @@ public sealed class PersonService(
     /// <summary>Merge sources into target. Rejections on the target win over merged-in faces. Returns a receipt for <see cref="UndoMergeAsync"/>.</summary>
     public async Task<MergeReceipt> MergeAsync(Guid targetId, IEnumerable<Guid> sourceIds)
     {
+        if (gate != null)
+        {
+            await gate.RequirePersonAsync(targetId, "Merging people");
+            foreach (var sid in sourceIds) await gate.RequirePersonAsync(sid, "Merging people");
+        }
         MergeReceipt receipt;
         await _gate.WaitAsync();
         try
@@ -246,8 +264,16 @@ public sealed class PersonService(
             await persons.UpsertAsync(target);
             await RefreshRepresentativeAsync(targetId);
             receipt = new MergeReceipt(targetBefore, overwrittenTargetLinks, movedFaceIds.Distinct().ToList(), restoredSources);
+            if (restoredSources.Count > 0)
+                await history.AddAsync(new MergeHistoryEntity
+                {
+                    Id = Guid.NewGuid(), MergedAt = DateTime.UtcNow, TargetId = targetId,
+                    TargetName = target.DisplayName ?? "Unnamed person",
+                    SourceNames = string.Join("; ", restoredSources.Select(s => s.Person.DisplayName ?? "Unnamed person")),
+                    FaceCount = movedFaceIds.Distinct().Count()
+                });
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
         PeopleChanged?.Invoke();
         return receipt;
     }
@@ -270,7 +296,7 @@ public sealed class PersonService(
             await RefreshRepresentativeAsync(receipt.TargetBefore.Id);
             foreach (var s in receipt.RestoredSources) await RefreshRepresentativeAsync(s.Person.Id);
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
         PeopleChanged?.Invoke();
     }
 
@@ -331,7 +357,7 @@ public sealed class PersonService(
 
             receipt = new SplitReceipt(sourceBefore, sourceDeleted, movedOriginal, targetId, targetCreated, overwrittenTargetLinks);
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
         PeopleChanged?.Invoke();
         return receipt;
     }
@@ -358,7 +384,7 @@ public sealed class PersonService(
             await persons.SaveLinksAsync(receipt.MovedLinksOriginal);   // Key/PersonId already point back at the source
             await RefreshRepresentativeAsync(receipt.SourceBefore.Id);
         }
-        finally { _gate.Release(); }
+        finally { _protoCache = null; _gate.Release(); }
         PeopleChanged?.Invoke();
     }
 
@@ -376,6 +402,7 @@ public sealed class PersonService(
     /// <summary>"Not this person": persists a rejection so clustering never puts the face back.</summary>
     public async Task RejectFaceAsync(Guid personId, Guid faceId)
     {
+        if (gate != null) await gate.RequirePersonAsync(personId, "Editing this person");
         await persons.SaveLinkAsync(new PersonFaceEntity
         {
             Key = PersonFaceEntity.MakeKey(personId, faceId), PersonId = personId, FaceId = faceId,
@@ -387,6 +414,7 @@ public sealed class PersonService(
 
     public async Task ConfirmFaceAsync(Guid personId, Guid faceId)
     {
+        if (gate != null) await gate.RequirePersonAsync(personId, "Confirming faces");
         var l = await persons.GetLinkAsync(personId, faceId);
         if (l == null) return;
         l.IsConfirmed = true; l.State = (int)FaceAssignmentState.UserConfirmed;
@@ -396,8 +424,19 @@ public sealed class PersonService(
     }
 
     /// <summary>Stop (or resume) tracking people. Their faces stay linked, so a new photo of them is quietly filed under them instead of showing up as a new unknown person.</summary>
+    /// <summary>Star / unstar a person (favourites show on Home and sort first on People).</summary>
+    public async Task SetFavoriteAsync(Guid personId, bool favorite)
+    {
+        var p = await persons.GetAsync(personId);
+        if (p == null || p.IsFavorite == favorite) return;
+        p.IsFavorite = favorite; p.UpdatedAt = DateTime.UtcNow;
+        await persons.UpsertAsync(p);
+        PeopleChanged?.Invoke();
+    }
+
     public async Task SetIgnoredAsync(IEnumerable<Guid> personIds, bool ignored)
     {
+        if (ignored) gate?.RequirePremium("Stop tracking");     // hiding people would shift who counts as "top 2"
         foreach (var id in personIds)
         {
             var p = await persons.GetAsync(id);
@@ -408,10 +447,42 @@ public sealed class PersonService(
         PeopleChanged?.Invoke();
     }
 
+    /// <summary>"Remove this person": a reversible trash, not an immediate hard delete. Faces/links are left exactly
+    /// as they are so a restore is perfect; the person is also treated as ignored meanwhile, so none of their faces
+    /// are offered in matches, merge suggestions or quick-confirm while they're in the trash.</summary>
     public async Task DeletePersonAsync(Guid personId)
+    {
+        gate?.RequirePremium("Removing people");   // removing people would shift who counts as "top 2"
+        var p = await persons.GetAsync(personId);
+        if (p == null || p.DeletedAt != null) return;
+        p.DeletedAt = DateTime.UtcNow; p.IsIgnored = true; p.UpdatedAt = DateTime.UtcNow;
+        await persons.UpsertAsync(p);
+        PeopleChanged?.Invoke();
+    }
+
+    /// <summary>Brings someone back from "Recently removed", exactly as they were (their faces were never touched).</summary>
+    public async Task RestorePersonAsync(Guid personId)
+    {
+        var p = await persons.GetAsync(personId);
+        if (p == null || p.DeletedAt == null) return;
+        p.DeletedAt = null; p.IsIgnored = false; p.UpdatedAt = DateTime.UtcNow;
+        await persons.UpsertAsync(p);
+        PeopleChanged?.Invoke();
+    }
+
+    /// <summary>The real, unrecoverable delete — right away, instead of waiting out the trash retention period.</summary>
+    public async Task DeleteForeverAsync(Guid personId)
     {
         await persons.DeleteAsync(personId);
         PeopleChanged?.Invoke();
+    }
+
+    /// <summary>Empties out anyone who has been in the trash longer than <see cref="TrashRetentionDays"/>. Safe to call often (e.g. on app start) — a no-op when there's nothing stale.</summary>
+    public async Task<int> PurgeOldDeletedAsync()
+    {
+        var n = await persons.PurgeDeletedOlderThanAsync(DateTime.UtcNow.AddDays(-TrashRetentionDays));
+        if (n > 0) PeopleChanged?.Invoke();
+        return n;
     }
 
     /// <summary>Faces in the person that are the least similar to the rest — candidates for "Is this Peter?".</summary>

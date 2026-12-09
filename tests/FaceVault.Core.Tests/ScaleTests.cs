@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FaceVault.Core.Data.Entities;
+using FaceVault.Core.Data.Repositories;
 using FaceVault.Core.Models;
 using FaceVault.Core.Services;
 using Xunit.Abstractions;
@@ -73,7 +74,7 @@ public class ScaleTests(ITestOutputHelper output)
         worst = Math.Max(worst, T("Deep match: scan unmarked", () => deep.ScanUnmarkedAsync(someFace.Id, people[0])));
         worst = Math.Max(worst, T("Banner: count more", () => deep.CountMoreAsync(someFace.Id, people[0])));
         worst = Math.Max(worst, T("Merge suggestions", () => merges.FindAsync()));
-        worst = Math.Max(worst, T("Photos page: only needing tags", async () => { var l = await h.Photos.GetPhotosWithFacesAsync(90, 0, true); Assert.NotEmpty(l); }));
+        worst = Math.Max(worst, T("Photos page: only needing tags", async () => { var l = await h.Photos.GetPhotosWithFacesAsync(90, 0, PhotoTagFilter.NeedsTagging); Assert.NotEmpty(l); }));
         output.WriteLine("-- again (face data cached) --");
         T("Deep match: who is this", () => deep.WhoIsThisAsync(someFace.Id));
         T("Deep match: from your list", () => deep.GetListFacesAsync(linkedFace.FaceId, linkedFace.PersonId));

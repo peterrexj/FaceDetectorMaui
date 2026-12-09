@@ -1,3 +1,4 @@
+using FaceVault.Core.Data;
 using FaceVault.Core.Detection;
 using FaceVault.Core.Interfaces;
 using FaceVault.Core.Data.Repositories;
@@ -214,6 +215,83 @@ public class CorrectionTests
         Assert.Equal(2, people.Count);
         var both = await h.Photos.GetPhotosWithAllPeopleAsync(people.Select(p => p.Id).ToList());
         Assert.Equal(2, both.Count);
+    }
+}
+
+public class PersonTrashAndHistoryTests
+{
+    static async Task<(Harness h, List<PersonSummary> people)> Setup()
+    {
+        var h = new Harness(["p1_alice", "p2_alice", "p3_alice", "p4_bob", "p5_bob"]);
+        await h.RunScanAsync();
+        return (h, await h.Persons.GetSummariesAsync());
+    }
+
+    [Fact] public async Task DeletePerson_IsReversible_HidesFromListsAndMatchingUntilRestored()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var alice = people.First(p => p.FaceCount == 3);
+        await h.People.DeletePersonAsync(alice.Id);
+
+        Assert.DoesNotContain(await h.Persons.GetSummariesAsync(), p => p.Id == alice.Id);
+        Assert.DoesNotContain(await h.Persons.GetSummariesAsync(ignored: true), p => p.Id == alice.Id);
+        var trashed = await h.Persons.GetDeletedSummariesAsync();
+        Assert.Contains(trashed, p => p.Id == alice.Id);
+        Assert.NotNull(trashed.First(p => p.Id == alice.Id).DeletedAt);
+        Assert.Equal(3, (await h.Faces.GetForPersonAsync(alice.Id)).Count);   // links untouched, ready to restore
+
+        await h.People.RestorePersonAsync(alice.Id);
+        Assert.Contains(await h.Persons.GetSummariesAsync(), p => p.Id == alice.Id);
+        Assert.Empty(await h.Persons.GetDeletedSummariesAsync());
+        Assert.False((await h.Persons.GetAsync(alice.Id))!.IsIgnored);
+    }
+
+    [Fact] public async Task PurgeOldDeleted_OnlyRemovesThosePastRetention_AndIsUnrecoverable()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var alice = people.First(p => p.FaceCount == 3);
+        var bob = people.First(p => p.FaceCount == 2);
+        await h.People.DeletePersonAsync(alice.Id);
+        await h.People.DeletePersonAsync(bob.Id);
+
+        // Backdate bob's removal past the retention window; alice stays fresh.
+        var bobEntity = await h.Persons.GetAsync(bob.Id);
+        bobEntity!.DeletedAt = DateTime.UtcNow.AddDays(-(PersonService.TrashRetentionDays + 1));
+        await h.Persons.UpsertAsync(bobEntity);
+
+        var purged = await h.People.PurgeOldDeletedAsync();
+        Assert.Equal(1, purged);
+        Assert.Null(await h.Persons.GetAsync(bob.Id));
+        Assert.NotNull(await h.Persons.GetAsync(alice.Id));
+        Assert.Contains(await h.Persons.GetDeletedSummariesAsync(), p => p.Id == alice.Id);
+    }
+
+    [Fact] public async Task Merge_WritesHistoryEntry_WithNamesCapturedAtTheTime()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var target = people.First(p => p.FaceCount == 3);
+        var source = people.First(p => p.FaceCount == 2);
+        await h.People.RenameAsync(target.Id, "Ann");
+        await h.People.RenameAsync(source.Id, "Bob");
+
+        await h.People.MergeAsync(target.Id, [source.Id]);
+
+        var entry = Assert.Single(await h.MergeHistory.GetRecentAsync());
+        Assert.Equal("Ann", entry.TargetName);
+        Assert.Equal("Bob", entry.SourceNames);
+        Assert.Equal(2, entry.FaceCount);
+
+        // Renaming the survivor afterwards doesn't rewrite history — it's a snapshot.
+        await h.People.RenameAsync(target.Id, "Annabelle");
+        Assert.Equal("Ann", (await h.MergeHistory.GetRecentAsync()).Single().TargetName);
+    }
+
+    [Fact] public async Task Merge_NoActualSourcesMerged_WritesNoHistoryEntry()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var target = people[0];
+        await h.People.MergeAsync(target.Id, [target.Id]);   // merging into itself: nothing moves
+        Assert.Empty(await h.MergeHistory.GetRecentAsync());
     }
 }
 
@@ -1183,6 +1261,16 @@ public class AdaptiveGridTests
         Assert.True(AdaptiveGrid.ComputeSpan(0, 8, 150, 0, 8) >= 1);
 }
 
+public class ResponsiveLayoutTests
+{
+    [Theory]
+    [InlineData(699, 700, false)]
+    [InlineData(700, 700, true)]
+    [InlineData(1200, 700, true)]
+    public void IsWide_ComparesAgainstBreakpoint(double width, double breakpoint, bool expected) =>
+        Assert.Equal(expected, ResponsiveLayout.IsWide(width, breakpoint));
+}
+
 public class PhotoDateTreeTests
 {
     [Fact] public void Build_GroupsByYearMonthDay_NewestFirst_SkippingEmptyPeriods()
@@ -1210,6 +1298,51 @@ public class PhotoDateTreeTests
     }
 
     [Fact] public void Build_EmptyInput_ReturnsNoYears() => Assert.Empty(PhotoDateTree.Build([]));
+
+    [Fact] public void BuildContinuous_DayGranularity_GroupsConsecutivePhotosBySameDay()
+    {
+        var photos = new[]
+        {
+            ("p1", new DateTime(2026, 3, 2, 9, 0, 0)),
+            ("p2", new DateTime(2026, 3, 1, 20, 0, 0)),
+            ("p3", new DateTime(2026, 3, 1, 8, 0, 0)),
+            ("p4", new DateTime(2026, 1, 15, 0, 0, 0)),
+        };
+        var groups = PhotoDateTree.BuildContinuous(photos, DateGranularity.Day);
+        Assert.Equal(3, groups.Count);
+        Assert.Equal("March 2, 2026", groups[0].Header); Assert.Equal(["p1"], groups[0].PhotoIds);
+        Assert.Equal("March 1, 2026", groups[1].Header); Assert.Equal(["p2", "p3"], groups[1].PhotoIds);
+        Assert.Equal("January 15, 2026", groups[2].Header); Assert.Equal(["p4"], groups[2].PhotoIds);
+    }
+
+    [Fact] public void BuildContinuous_MonthGranularity_MergesWholeMonthIntoOneGroup()
+    {
+        var photos = new[]
+        {
+            ("p1", new DateTime(2026, 3, 2)),
+            ("p2", new DateTime(2026, 3, 1)),
+            ("p3", new DateTime(2026, 1, 15)),
+        };
+        var groups = PhotoDateTree.BuildContinuous(photos, DateGranularity.Month);
+        Assert.Equal(2, groups.Count);
+        Assert.Equal("March 2026", groups[0].Header); Assert.Equal(["p1", "p2"], groups[0].PhotoIds);
+        Assert.Equal("January 2026", groups[1].Header); Assert.Equal(["p3"], groups[1].PhotoIds);
+    }
+
+    [Fact] public void BuildContinuous_NonConsecutiveSameDay_StaysSeparateGroups()
+    {
+        // Out-of-order input (not newest-first) must NOT merge with an earlier, non-adjacent group sharing the same key.
+        var photos = new[]
+        {
+            ("p1", new DateTime(2026, 3, 1)),
+            ("p2", new DateTime(2026, 3, 2)),
+            ("p3", new DateTime(2026, 3, 1)),
+        };
+        var groups = PhotoDateTree.BuildContinuous(photos, DateGranularity.Day);
+        Assert.Equal(3, groups.Count);
+    }
+
+    [Fact] public void BuildContinuous_EmptyInput_ReturnsNoGroups() => Assert.Empty(PhotoDateTree.BuildContinuous([], DateGranularity.Day));
 }
 
 public class PhotoDateRepositoryTests
@@ -1228,5 +1361,159 @@ public class PhotoDateRepositoryTests
 
         var day = await h.Photos.GetPhotosByDayAsync(new DateTime(2026, 3, 1), limit: 50, offset: 0);
         Assert.Equal(["p2", "p1"], day.Select(p => p.Id));     // newest first, p3/p4 excluded
+    }
+}
+
+public class PhotoTagFilterTests
+{
+    static async Task<Harness> SetupAsync()
+    {
+        var h = new Harness([]);
+        // p1: fully tagged (its one face confirmed). p2: needs tagging (one confirmed, one not). p3: no faces at all.
+        var tagged = new PhotoEntity { Id = "p1", DateCreated = DateTime.UtcNow, FaceCount = 1 };
+        var needsTagging = new PhotoEntity { Id = "p2", DateCreated = DateTime.UtcNow, FaceCount = 2 };
+        var noFaces = new PhotoEntity { Id = "p3", DateCreated = DateTime.UtcNow, FaceCount = 0 };
+        await h.Photos.UpsertManyAsync([tagged, needsTagging, noFaces]);
+
+        var f1 = new FaceEntity { Id = Guid.NewGuid(), PhotoId = "p1", Width = .2f, Height = .2f, QualityScore = 1, CreatedAt = DateTime.UtcNow };
+        var f2 = new FaceEntity { Id = Guid.NewGuid(), PhotoId = "p2", Width = .2f, Height = .2f, QualityScore = 1, CreatedAt = DateTime.UtcNow };
+        var f3 = new FaceEntity { Id = Guid.NewGuid(), PhotoId = "p2", Width = .2f, Height = .2f, QualityScore = 1, CreatedAt = DateTime.UtcNow };
+        await h.Faces.AddAsync([f1, f2, f3]);
+
+        var pid = Guid.NewGuid();
+        await h.Persons.UpsertAsync(new PersonEntity { Id = pid, DisplayName = "Ann", IsNamed = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        await h.Persons.SaveLinksAsync([
+            new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f1.Id), PersonId = pid, FaceId = f1.Id, IsConfirmed = true, State = (int)FaceAssignmentState.UserConfirmed },
+            new PersonFaceEntity { Key = PersonFaceEntity.MakeKey(pid, f2.Id), PersonId = pid, FaceId = f2.Id, IsConfirmed = true, State = (int)FaceAssignmentState.UserConfirmed }
+            // f3 (in p2) is left unlinked: p2 still "needs tagging"
+        ]);
+        return h;
+    }
+
+    [Fact] public async Task All_ReturnsEveryPhotoWithAtLeastOneFace()
+    {
+        using var h = await SetupAsync();
+        var list = await h.Photos.GetPhotosWithFacesAsync(50, 0, PhotoTagFilter.All);
+        Assert.Equal(["p1", "p2"], list.Select(p => p.Id).OrderBy(x => x));
+    }
+
+    [Fact] public async Task NeedsTagging_OnlyPhotosWithAnUnconfirmedFace()
+    {
+        using var h = await SetupAsync();
+        var list = await h.Photos.GetPhotosWithFacesAsync(50, 0, PhotoTagFilter.NeedsTagging);
+        Assert.Equal(["p2"], list.Select(p => p.Id));
+    }
+
+    [Fact] public async Task Tagged_OnlyPhotosWhereEveryFaceIsConfirmed()
+    {
+        using var h = await SetupAsync();
+        var list = await h.Photos.GetPhotosWithFacesAsync(50, 0, PhotoTagFilter.Tagged);
+        Assert.Equal(["p1"], list.Select(p => p.Id));
+    }
+}
+
+public class DashboardTests
+{
+    static async Task<(Harness h, List<PersonSummary> people)> Setup()
+    {
+        var h = new Harness(["p1_alice", "p2_alice", "p3_alice", "p4_bob", "p5_bob", "p6_carol"]);
+        await h.RunScanAsync();
+        return (h, await h.Persons.GetSummariesAsync());
+    }
+
+    [Fact] public async Task Snapshot_CountsPhotosPeopleFacesAndNamed()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var alice = people.First(p => p.FaceCount == 3);
+        await h.People.RenameAsync(alice.Id, "Alice");
+        var snap = await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync();
+
+        Assert.Equal(6, snap.PhotosWithFaces);
+        Assert.Equal(people.Count, snap.People);
+        Assert.Equal(1, snap.NamedPeople);
+        Assert.Equal(people.Count - 1, snap.UnnamedPeople);
+        Assert.Equal(await h.Faces.CountAsync(), snap.Faces);
+        Assert.Equal(1.0 / people.Count, snap.NamedShare, 3);
+        Assert.Equal(6, snap.RecentPhotoIds.Count);
+        Assert.Equal("Alice", snap.TopPeople.First().Title);          // most photographed first
+        Assert.True(snap.TopPeople.Count <= DashboardService.TopPeopleCount);
+    }
+
+    [Fact] public async Task Favorite_ShowsOnHome_SortsFirstOnPeople_AndCanBeRemoved()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var bob = people.First(p => p.FaceCount == 2);
+        await h.People.SetFavoriteAsync(bob.Id, true);
+
+        var snap = await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync();
+        Assert.Equal(bob.Id, Assert.Single(snap.Favorites).Id);
+        Assert.Equal(bob.Id, (await h.Persons.GetSummariesAsync()).First().Id);   // first on People even though alice has more photos
+
+        await h.People.SetFavoriteAsync(bob.Id, false);
+        Assert.Empty((await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync()).Favorites);
+    }
+
+    [Fact] public async Task Favorite_RaisesPeopleChanged_OnlyWhenItChanges()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var n = 0; h.People.PeopleChanged += () => n++;
+        await h.People.SetFavoriteAsync(people[0].Id, true);
+        await h.People.SetFavoriteAsync(people[0].Id, true);   // no change
+        Assert.Equal(1, n);
+    }
+
+    [Fact] public async Task Favorite_SurvivesRemoveAndRestore_AndIgnoredPeopleLeaveHome()
+    {
+        var (h, people) = await Setup(); using var _ = h;
+        var bob = people.First(p => p.FaceCount == 2);
+        await h.People.SetFavoriteAsync(bob.Id, true);
+        await h.People.DeletePersonAsync(bob.Id);
+        Assert.Empty((await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync()).Favorites);
+        await h.People.RestorePersonAsync(bob.Id);
+        Assert.Single((await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync()).Favorites);
+        await h.People.SetIgnoredAsync([bob.Id], true);
+        Assert.Empty((await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync()).Favorites);
+    }
+
+    [Fact] public async Task EmptyLibrary_GivesAnEmptySnapshotWithoutErrors()
+    {
+        using var h = new Harness([]);
+        var snap = await new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync();
+        Assert.Equal(0, snap.People); Assert.Equal(0.0, snap.NamedShare);
+        Assert.Empty(snap.Favorites); Assert.Empty(snap.TopPeople); Assert.Empty(snap.RecentPhotoIds);
+    }
+
+    [Fact] public async Task GetAsync_StopsWhenCancelled()
+    {
+        var (h, _) = await Setup(); using var _h = h;
+        var cts = new CancellationTokenSource(); cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new DashboardService(h.Photos, h.Faces, h.Persons).GetAsync(cts.Token));
+    }
+}
+
+public class SchemaUpgradeTests
+{
+    [Fact] public async Task V4Database_UpgradesToV5_KeepingPeopleAndDefaultingFavoriteOff()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"fv-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var h = new Harness(["p1_a", "p2_a"]))
+            {
+                await h.RunScanAsync();
+                // pretend this database was written by the previous version
+                var c = await h.Db.GetAsync();
+                await c.ExecuteAsync("UPDATE Settings SET Value = '4' WHERE Key = ?", SettingKeys.SchemaVersion);
+                await c.ExecuteScalarAsync<int>("PRAGMA wal_checkpoint(TRUNCATE)");
+                File.Copy(h.Path, path, true);
+            }
+            var db = new FaceDatabase(path);
+            var people = await new PersonRepository(db).GetSummariesAsync();
+            Assert.NotEmpty(people);
+            Assert.All(people, p => Assert.False(p.IsFavorite));
+            var v = await new SettingsRepository(db).GetAsync(SettingKeys.SchemaVersion);
+            Assert.Equal(FaceDatabase.CurrentSchemaVersion.ToString(), v);
+        }
+        finally { foreach (var f in Directory.GetFiles(System.IO.Path.GetTempPath(), System.IO.Path.GetFileName(path) + "*")) try { File.Delete(f); } catch { } }
     }
 }

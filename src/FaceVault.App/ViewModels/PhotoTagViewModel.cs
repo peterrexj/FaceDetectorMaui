@@ -19,8 +19,9 @@ public sealed partial class FaceItem : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Subtitle), nameof(Badge))] private bool confirmed;
     [ObservableProperty] private bool isSelected;
     public int Index { get; init; }
+    public bool IsLocked { get; init; }
     public string Title => Name ?? $"Face {Index}";
-    public string Subtitle => Name == null ? "Tap to name this face" : Confirmed ? "Tagged by you" : "Suggested match — tap to confirm";
+    public string Subtitle => IsLocked ? "Unlock FaceVault to open this person" : Name == null ? "Tap to name this face" : Confirmed ? "Tagged by you" : "Suggested match — tap to confirm";
     public bool IsTagged => Name != null;
     /// <summary>Shown on the thumbnail badge: the face number, or a tick once the user confirmed it.</summary>
     public string Badge => Confirmed ? "✓" : Index.ToString();
@@ -31,7 +32,7 @@ public sealed record KnownPerson(string Name, ImageSource? Thumbnail, int Photos
 
 public sealed partial class PhotoTagViewModel(
     TaggingService tagging, PhotoRepository photos, PersonRepository persons, IPhotoLibrary library,
-    IPhotoThumbnailStore thumbs, ScanCoordinator scanner, DeepMatchService deep) : ObservableObject
+    IPhotoThumbnailStore thumbs, ScanCoordinator scanner, DeepMatchService deep, FreeTierService gate) : ObservableObject
 {
     public ObservableCollection<FaceItem> Faces { get; } = [];
     public ObservableCollection<string> KnownNames { get; } = [];
@@ -183,14 +184,18 @@ public sealed partial class PhotoTagViewModel(
     {
         Faces.Clear();
         var i = 0;
+        var unlocked = await gate.UnlockedPeopleAsync();
         foreach (var v in views)
         {
             i++;
+            // Free version: a face that belongs to a locked person is shown blurred and unnamed.
+            var locked = unlocked != null && v.PersonId is { } pid && !unlocked.Contains(pid);
             var tp = thumbs.GetFaceThumbnailPath(v.Face.Id);
+            if (locked) tp = FaceBlur.Get(tp);
             Faces.Add(new FaceItem
             {
                 FaceId = v.Face.Id, Index = i, Bounds = new NormalizedRect(v.Face.X, v.Face.Y, v.Face.Width, v.Face.Height),
-                Thumbnail = tp == null ? null : ImageSource.FromFile(tp), Name = v.PersonName, Confirmed = v.IsConfirmed
+                Thumbnail = tp == null ? null : ImageSource.FromFile(tp), Name = locked ? "🔒 Locked" : v.PersonName, Confirmed = v.IsConfirmed, IsLocked = locked
             });
         }
         HasFaces = Faces.Count > 0;
@@ -258,10 +263,14 @@ public sealed partial class PhotoTagViewModel(
         if (Selected == null || string.IsNullOrWhiteSpace(NameText)) return;
         var id = Selected.FaceId;
         var typed = NameText.Trim();
-        await tagging.TagFaceAsync(id, NameText);
-        await ReloadAsync(id);
-        _ = ShowMoreLikeAsync(id, typed);
-        CanFindMore = true;
+        try
+        {
+            await tagging.TagFaceAsync(id, NameText);
+            await ReloadAsync(id);
+            _ = ShowMoreLikeAsync(id, typed);
+            CanFindMore = true;
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         // Jump straight to the next face that still needs a name, so a group shot is a quick run of taps.
         var next = NextNeedingAttention(Selected);
         if (next != null) SelectCore(next);

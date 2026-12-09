@@ -4,6 +4,9 @@ using SQLite;
 
 namespace FaceVault.Core.Data.Repositories;
 
+/// <summary>How the Photos grid can be filtered by tagging progress.</summary>
+public enum PhotoTagFilter { All, NeedsTagging, Tagged }
+
 public sealed class PhotoRepository(FaceDatabase db)
 {
     public async Task<Dictionary<string, PhotoEntity>> GetAllAsync()
@@ -61,7 +64,7 @@ public sealed class PhotoRepository(FaceDatabase db)
     public async Task<int> CountWithFacesAsync()
     {
         var c = await db.GetAsync();
-        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Photos WHERE FaceCount > 0");
+        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Photos WHERE FaceCount > 0" + db.Scope("Id"));
     }
 
     public async Task RemoveAsync(IEnumerable<string> ids)
@@ -89,7 +92,7 @@ public sealed class PhotoRepository(FaceDatabase db)
         var c = await db.GetAsync();
         return await c.QueryAsync<PhotoEntity>(
             "SELECT DISTINCT p.* FROM Photos p JOIN Faces f ON f.PhotoId = p.Id JOIN PersonFaces pf ON pf.FaceId = f.Id " +
-            "WHERE pf.PersonId = ? AND pf.State <> ? ORDER BY p.DateCreated DESC", personId, (int)FaceAssignmentState.UserRejected);
+            "WHERE pf.PersonId = ? AND pf.State <> ? " + db.Scope("p.Id") + "ORDER BY p.DateCreated DESC", personId, (int)FaceAssignmentState.UserRejected);
     }
 
     public async Task<List<PhotoEntity>> GetPhotosWithAllPeopleAsync(IReadOnlyList<Guid> personIds)
@@ -111,19 +114,21 @@ public sealed class PhotoRepository(FaceDatabase db)
         var rows = await c.QueryAsync<PhotoResolution>(
             "SELECT f.PhotoId AS PhotoId, COUNT(DISTINCT f.Id) AS Total, " +
             "COUNT(DISTINCT CASE WHEN pf.IsConfirmed = 1 AND pf.State <> ? THEN f.Id END) AS Resolved " +
-            "FROM Faces f LEFT JOIN PersonFaces pf ON pf.FaceId = f.Id GROUP BY f.PhotoId", (int)FaceAssignmentState.UserRejected);
+            "FROM Faces f LEFT JOIN PersonFaces pf ON pf.FaceId = f.Id " + db.Scope("f.PhotoId", "WHERE") + "GROUP BY f.PhotoId", (int)FaceAssignmentState.UserRejected);
         return rows.ToDictionary(r => r.PhotoId);
     }
 
-    public async Task<List<PhotoEntity>> GetPhotosWithFacesAsync(int limit, int offset, bool onlyNeedingTags = false)
+    public async Task<List<PhotoEntity>> GetPhotosWithFacesAsync(int limit, int offset, PhotoTagFilter filter = PhotoTagFilter.All)
     {
         var c = await db.GetAsync();
-        if (!onlyNeedingTags)
-            return await c.QueryAsync<PhotoEntity>("SELECT * FROM Photos WHERE FaceCount > 0 ORDER BY DateCreated DESC LIMIT ? OFFSET ?", limit, offset);
-        // photos with at least one face the user hasn't named/confirmed yet
+        if (filter == PhotoTagFilter.All)
+            return await c.QueryAsync<PhotoEntity>("SELECT * FROM Photos WHERE FaceCount > 0" + db.Scope("Id") + "ORDER BY DateCreated DESC LIMIT ? OFFSET ?", limit, offset);
+        // a face in the photo the user hasn't named/confirmed yet
+        var hasUnconfirmedFace = "EXISTS (SELECT 1 FROM Faces f WHERE f.PhotoId = p.Id AND NOT EXISTS " +
+            "(SELECT 1 FROM PersonFaces pf WHERE pf.FaceId = f.Id AND pf.IsConfirmed = 1 AND pf.State <> ?))";
+        var not = filter == PhotoTagFilter.Tagged ? "NOT " : "";
         return await c.QueryAsync<PhotoEntity>(
-            "SELECT * FROM Photos p WHERE p.FaceCount > 0 AND EXISTS (SELECT 1 FROM Faces f WHERE f.PhotoId = p.Id AND NOT EXISTS " +
-            "(SELECT 1 FROM PersonFaces pf WHERE pf.FaceId = f.Id AND pf.IsConfirmed = 1 AND pf.State <> ?)) " +
+            $"SELECT * FROM Photos p WHERE p.FaceCount > 0 AND {not}{hasUnconfirmedFace} " + db.Scope("p.Id") +
             "ORDER BY p.DateCreated DESC LIMIT ? OFFSET ?", (int)FaceAssignmentState.UserRejected, limit, offset);
     }
 
@@ -133,16 +138,21 @@ public sealed class PhotoRepository(FaceDatabase db)
     public async Task<List<DateTime>> GetFaceDatesAsync()
     {
         var c = await db.GetAsync();
-        var rows = await c.QueryAsync<DateColumn>("SELECT DateCreated FROM Photos WHERE FaceCount > 0");
+        var rows = await c.QueryAsync<DateColumn>("SELECT DateCreated FROM Photos WHERE FaceCount > 0" + db.Scope("Id"));
         return rows.Select(r => r.DateCreated).ToList();
     }
+
+    /// <summary>Every photo with faces, newest first — for the views that group client-side (continuous date scroll,
+    /// folder view) rather than paging. Fine at the scales this app targets (see README); revisit if that changes.</summary>
+    public async Task<List<PhotoEntity>> GetAllWithFacesAsync(PhotoTagFilter filter = PhotoTagFilter.All)
+        => await GetPhotosWithFacesAsync(int.MaxValue, 0, filter);
 
     public async Task<List<PhotoEntity>> GetPhotosByDayAsync(DateTime day, int limit, int offset)
     {
         var c = await db.GetAsync();
         var start = day.Date; var end = start.AddDays(1);
         return await c.QueryAsync<PhotoEntity>(
-            "SELECT * FROM Photos WHERE FaceCount > 0 AND DateCreated >= ? AND DateCreated < ? ORDER BY DateCreated DESC LIMIT ? OFFSET ?",
+            "SELECT * FROM Photos WHERE FaceCount > 0 AND DateCreated >= ? AND DateCreated < ? " + db.Scope("Id") + "ORDER BY DateCreated DESC LIMIT ? OFFSET ?",
             start, end, limit, offset);
     }
 }
@@ -189,8 +199,16 @@ public sealed class FaceRepository(FaceDatabase db)
     public async Task<List<FaceEntity>> GetByIdsAsync(IEnumerable<Guid> ids)
     {
         var c = await db.GetAsync();
-        var set = ids.ToHashSet();
-        return (await c.Table<FaceEntity>().ToListAsync()).Where(f => set.Contains(f.Id)).ToList();
+        var list = ids.Distinct().ToList();
+        var result = new List<FaceEntity>(list.Count);
+        // chunked IN (...) lookups by primary key: never loads the whole Faces table
+        for (var i = 0; i < list.Count; i += 400)
+        {
+            var chunk = list.Skip(i).Take(400).ToList();
+            var marks = string.Join(",", chunk.Select(_ => "?"));
+            result.AddRange(await c.QueryAsync<FaceEntity>($"SELECT * FROM Faces WHERE Id IN ({marks})", chunk.Cast<object>().ToArray()));
+        }
+        return result;
     }
 
     /// <summary>Faces with an embedding and no live assignment (not rejected-only), awaiting clustering.</summary>
@@ -237,12 +255,12 @@ public sealed class FaceRepository(FaceDatabase db)
             "SELECT * FROM Faces WHERE PhotoId <> ? AND Embedding IS NOT NULL AND ABS(X - ?) < 0.03 AND ABS(Y - ?) < 0.03 AND ABS(Width - ?) < 0.03", excludePhotoId, x, y, width);
     }
 
-    public async Task<int> CountAsync() { var c = await db.GetAsync(); return await c.Table<FaceEntity>().CountAsync(); }
+    public async Task<int> CountAsync() { var c = await db.GetAsync(); return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Faces" + db.Scope("PhotoId", "WHERE")); }
 
     public async Task<int> CountUnassignedAsync()
     {
         var c = await db.GetAsync();
-        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?)", (int)FaceAssignmentState.UserRejected);
+        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?)" + db.Scope("PhotoId"), (int)FaceAssignmentState.UserRejected);
     }
 
     /// <summary>Faces that aren't part of any person yet (no look-alike found), best quality first.</summary>
@@ -250,7 +268,7 @@ public sealed class FaceRepository(FaceDatabase db)
     {
         var c = await db.GetAsync();
         return await c.QueryAsync<FaceEntity>(
-            "SELECT * FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?) ORDER BY QualityScore DESC, Id LIMIT ? OFFSET ?",
+            "SELECT * FROM Faces WHERE Id NOT IN (SELECT FaceId FROM PersonFaces WHERE State <> ?)" + db.Scope("PhotoId") + "ORDER BY QualityScore DESC, Id LIMIT ? OFFSET ?",
             (int)FaceAssignmentState.UserRejected, limit, offset);
     }
 
@@ -274,7 +292,13 @@ public sealed class FaceRepository(FaceDatabase db)
 
 public sealed class PersonRepository(FaceDatabase db)
 {
-    public async Task<List<PersonEntity>> GetAllAsync() { var c = await db.GetAsync(); return await c.Table<PersonEntity>().ToListAsync(); }
+    /// <summary>Everyone except people in the trash ("Recently removed"), unless <paramref name="includeDeleted"/>.</summary>
+    public async Task<List<PersonEntity>> GetAllAsync(bool includeDeleted = false)
+    {
+        var c = await db.GetAsync();
+        var all = await c.Table<PersonEntity>().ToListAsync();
+        return includeDeleted ? all : all.Where(p => p.DeletedAt == null).ToList();
+    }
     public async Task<PersonEntity?> GetAsync(Guid id) { var c = await db.GetAsync(); return await c.FindAsync<PersonEntity>(id); }
     public async Task UpsertAsync(PersonEntity p) { var c = await db.GetAsync(); await c.InsertOrReplaceAsync(p); }
 
@@ -287,6 +311,25 @@ public sealed class PersonRepository(FaceDatabase db)
             t.Execute("DELETE FROM PersonFaces WHERE PersonId = ?", id);
             t.Execute("DELETE FROM Persons WHERE Id = ?", id);
         });
+    }
+
+    /// <summary>Every face link in one query (instead of one query per person).</summary>
+    public async Task<List<PersonFaceEntity>> GetAllLinksAsync()
+    {
+        var c = await db.GetAsync();
+        return await c.Table<PersonFaceEntity>().ToListAsync();
+    }
+
+    private sealed class StampRow { public int N { get; set; } public long S { get; set; } public string? M { get; set; } }
+
+    /// <summary>A cheap fingerprint of "who is linked to what": changes whenever people, links, confirmations or rejections change.</summary>
+    public async Task<string> GetChangeStampAsync()
+    {
+        var c = await db.GetAsync();
+        var p = (await c.QueryAsync<StampRow>("SELECT COUNT(*) AS N, 0 AS S, MAX(UpdatedAt) AS M FROM Persons WHERE DeletedAt IS NULL")).First();
+        var l = (await c.QueryAsync<StampRow>("SELECT COUNT(*) AS N, COALESCE(SUM(State * 3 + IsConfirmed), 0) AS S, NULL AS M FROM PersonFaces")).First();
+        var ig = (await c.QueryAsync<StampRow>("SELECT COUNT(*) AS N, 0 AS S, NULL AS M FROM Persons WHERE IsIgnored = 1")).First();
+        return $"{p.N}|{p.M}|{l.N}|{l.S}|{ig.N}";
     }
 
     public async Task<List<PersonFaceEntity>> GetLinksAsync(Guid personId)
@@ -377,15 +420,36 @@ public sealed class PersonRepository(FaceDatabase db)
         return rows.Select(r => r.FaceId).ToHashSet();
     }
 
-    /// <summary>People with their counts. By default only the ones being tracked; pass <paramref name="ignored"/> = true for the "stopped tracking" list.</summary>
+    /// <summary>People with their counts. By default only the ones being tracked; pass <paramref name="ignored"/> = true for the "stopped tracking" list.
+    /// Either way, people in the trash ("Recently removed") are left out — see <see cref="GetDeletedSummariesAsync"/>.</summary>
     public async Task<List<PersonSummary>> GetSummariesAsync(bool ignored = false)
     {
         var c = await db.GetAsync();
         return await c.QueryAsync<PersonSummary>(
-            "SELECT p.Id AS Id, p.DisplayName AS DisplayName, p.IsNamed AS IsNamed, p.RepresentativeFaceId AS RepresentativeFaceId, " +
+            "SELECT p.Id AS Id, p.DisplayName AS DisplayName, p.IsNamed AS IsNamed, p.RepresentativeFaceId AS RepresentativeFaceId, p.IsFavorite AS IsFavorite, " +
             "COUNT(DISTINCT f.PhotoId) AS PhotoCount, COUNT(f.Id) AS FaceCount " +
             "FROM Persons p LEFT JOIN PersonFaces pf ON pf.PersonId = p.Id AND pf.State <> ? " +
-            "LEFT JOIN Faces f ON f.Id = pf.FaceId WHERE p.IsIgnored = ? GROUP BY p.Id ORDER BY p.IsNamed DESC, PhotoCount DESC", (int)FaceAssignmentState.UserRejected, ignored ? 1 : 0);
+            "LEFT JOIN Faces f ON f.Id = pf.FaceId" + db.Scope("f.PhotoId", "AND") + "WHERE p.IsIgnored = ? AND p.DeletedAt IS NULL GROUP BY p.Id ORDER BY p.IsFavorite DESC, p.IsNamed DESC, PhotoCount DESC", (int)FaceAssignmentState.UserRejected, ignored ? 1 : 0);
+    }
+
+    /// <summary>The trash: people removed but not yet purged, most recently removed first.</summary>
+    public async Task<List<PersonSummary>> GetDeletedSummariesAsync()
+    {
+        var c = await db.GetAsync();
+        return await c.QueryAsync<PersonSummary>(
+            "SELECT p.Id AS Id, p.DisplayName AS DisplayName, p.IsNamed AS IsNamed, p.RepresentativeFaceId AS RepresentativeFaceId, p.DeletedAt AS DeletedAt, " +
+            "COUNT(DISTINCT f.PhotoId) AS PhotoCount, COUNT(f.Id) AS FaceCount " +
+            "FROM Persons p LEFT JOIN PersonFaces pf ON pf.PersonId = p.Id AND pf.State <> ? " +
+            "LEFT JOIN Faces f ON f.Id = pf.FaceId WHERE p.DeletedAt IS NOT NULL GROUP BY p.Id ORDER BY p.DeletedAt DESC", (int)FaceAssignmentState.UserRejected);
+    }
+
+    /// <summary>Permanently (and unrecoverably) removes anyone who has sat in the trash since before <paramref name="cutoff"/>. Returns how many.</summary>
+    public async Task<int> PurgeDeletedOlderThanAsync(DateTime cutoff)
+    {
+        var c = await db.GetAsync();
+        var stale = await c.Table<PersonEntity>().Where(p => p.DeletedAt != null && p.DeletedAt < cutoff).ToListAsync();
+        foreach (var p in stale) await DeleteAsync(p.Id);
+        return stale.Count;
     }
 
     public async Task<int> CountAsync() { var c = await db.GetAsync(); return await c.Table<PersonEntity>().CountAsync(); }
@@ -420,6 +484,21 @@ public sealed class PersonSummary
     public Guid? RepresentativeFaceId { get; set; }
     public int PhotoCount { get; set; }
     public int FaceCount { get; set; }
+    public bool IsFavorite { get; set; }
+    /// <summary>Set only in <see cref="PersonRepository.GetDeletedSummariesAsync"/> — when this person was removed.</summary>
+    public DateTime? DeletedAt { get; set; }
+}
+
+/// <summary>An audit trail of merges — view-only, see <see cref="MergeHistoryEntity"/>.</summary>
+public sealed class MergeHistoryRepository(FaceDatabase db)
+{
+    public async Task AddAsync(MergeHistoryEntity entry) { var c = await db.GetAsync(); await c.InsertAsync(entry); }
+
+    public async Task<List<MergeHistoryEntity>> GetRecentAsync(int limit = 100)
+    {
+        var c = await db.GetAsync();
+        return await c.Table<MergeHistoryEntity>().OrderByDescending(e => e.MergedAt).Take(limit).ToListAsync();
+    }
 }
 
 public sealed class ScanJobRepository(FaceDatabase db)
@@ -442,6 +521,13 @@ public sealed class ScanJobRepository(FaceDatabase db)
 
 public sealed class SettingsRepository(FaceDatabase db)
 {
+    public async Task<HashSet<string>> GetKeysWithPrefixAsync(string prefix)
+    {
+        var c = await db.GetAsync();
+        var rows = await c.QueryAsync<SettingEntity>("SELECT * FROM Settings WHERE \"Key\" LIKE ?", prefix + "%");
+        return rows.Select(r => r.Key).ToHashSet();
+    }
+
     public async Task<string?> GetAsync(string key)
     {
         var c = await db.GetAsync();

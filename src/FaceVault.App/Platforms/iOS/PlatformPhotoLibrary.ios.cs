@@ -29,6 +29,27 @@ public sealed partial class PlatformPhotoLibrary
             return list.OrderByDescending(f => f.Name == "Recents").ThenByDescending(f => f.Count).ToList();
         }, ct);
 
+    /// <summary>Photo ids in one album, queried independently of <see cref="FolderFilter"/> so it never races a scan.</summary>
+    public partial Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct)
+        => Task.Run<IReadOnlyList<string>>(() =>
+        {
+            using var found = PHAssetCollection.FetchAssetCollections([folderId], null);
+            if ((int)found.Count == 0 || found.ObjectAt(0) is not PHAssetCollection c) return [];
+            var images = new PHFetchOptions
+            {
+                Predicate = Foundation.NSPredicate.FromFormat("mediaType == %d", (Foundation.NSNumber)(int)PHAssetMediaType.Image),
+                SortDescriptors = [new Foundation.NSSortDescriptor("creationDate", false)]
+            };
+            using var assets = PHAsset.FetchAssets(c, images);
+            var list = new List<string>();
+            for (var i = 0; i < (int)assets.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (assets.ObjectAt(i) is PHAsset a) list.Add(a.LocalIdentifier);
+            }
+            return (IReadOnlyList<string>)list;
+        }, ct);
+
     public partial async IAsyncEnumerable<DevicePhoto> GetPhotosAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         // Under limited access the fetch returns only the photos the user shared.

@@ -187,6 +187,7 @@ public sealed partial class DeepMatchViewModel(
             foreach (var m in ListMatches.Concat(ScanMatches).Where(m => m.IsSelected).ToList()) await tagging.TagFaceAsync(m.FaceId, personId);
             await Shell.Current.GoToAsync("..");
         }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         finally { IsBusy = false; }
     }
 }

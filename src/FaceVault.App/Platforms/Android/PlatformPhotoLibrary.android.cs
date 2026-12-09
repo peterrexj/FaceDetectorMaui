@@ -54,6 +54,22 @@ public sealed partial class PlatformPhotoLibrary
             && ctx.CheckSelfPermission("android.permission.READ_MEDIA_IMAGES") != Android.Content.PM.Permission.Granted;
     }
 
+    /// <summary>Photo ids in one bucket (folder), queried independently of <see cref="FolderFilter"/> so it never races a scan.</summary>
+    public partial Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct)
+        => Task.Run<IReadOnlyList<string>>(() =>
+        {
+            var list = new List<string>();
+            using var cursor = Resolver.Query(Collection, [IBaseColumns.Id], $"{MediaStore.Images.ImageColumns.BucketId} = ?", [folderId], MediaStore.IMediaColumns.DateAdded + " DESC");
+            if (cursor == null) return list;
+            var iId = cursor.GetColumnIndexOrThrow(IBaseColumns.Id);
+            while (cursor.MoveToNext())
+            {
+                ct.ThrowIfCancellationRequested();
+                list.Add(cursor.GetLong(iId).ToString());
+            }
+            return list;
+        }, ct);
+
     public partial Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct)
         => Task.Run<IReadOnlyList<PhotoFolder>>(() =>
         {

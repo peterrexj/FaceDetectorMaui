@@ -3,6 +3,9 @@
     <Project Path="src/FaceVault.App/FaceVault.App.csproj" />
     <Project Path="src/FaceVault.Core/FaceVault.Core.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/FaceVault.Benchmark/FaceVault.Benchmark.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FaceVault.Core.Tests/FaceVault.Core.Tests.csproj" />
   </Folder>

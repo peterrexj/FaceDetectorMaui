@@ -22,6 +22,8 @@ public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
     public double MinItemWidth { get => (double)GetValue(MinItemWidthProperty); set => SetValue(MinItemWidthProperty, value); }
     public int MinSpan { get => (int)GetValue(MinSpanProperty); set => SetValue(MinSpanProperty, value); }
     public int MaxSpan { get => (int)GetValue(MaxSpanProperty); set => SetValue(MaxSpanProperty, value); }
+    /// <summary>False for grids of text cards (lists, folders): the face/people tile-size setting shouldn't resize them.</summary>
+    public bool UseTileSize { get; set; } = true;
 
     protected override void OnAttachedTo(CollectionView bindable)
     {
@@ -46,7 +48,8 @@ public sealed class AdaptiveGridBehavior : Behavior<CollectionView>
     private void Update()
     {
         if (_view is not { Width: > 0 } view || view.ItemsLayout is not GridItemsLayout grid) return;
-        var span = AdaptiveGrid.ComputeSpan(view.Width, grid.HorizontalItemSpacing, MinItemWidth, MinSpan, MaxSpan, TileSizeScale.Multiplier(TileSizeService.Current));
+        var scale = UseTileSize ? TileSizeScale.Multiplier(TileSizeService.Current) : 1.0;
+        var span = AdaptiveGrid.ComputeSpan(view.Width, grid.HorizontalItemSpacing, MinItemWidth, MinSpan, MaxSpan, scale);
         if (grid.Span != span) grid.Span = span;
     }
 }

@@ -15,6 +15,7 @@ public sealed class CompositePhotoLibrary(PlatformPhotoLibrary platform) : IPhot
     public Task<PhotoPermissionResult> CheckPermissionAsync() => platform.CheckPermissionAsync();
     public IAsyncEnumerable<DevicePhoto> GetPhotosAsync(CancellationToken ct = default) => platform.GetPhotosAsync(ct);
     public Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct = default) => platform.GetFoldersAsync(ct);
+    public Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct = default) => platform.GetPhotoIdsInFolderAsync(folderId, ct);
     public IReadOnlyCollection<string>? FolderFilter { get => platform.FolderFilter; set => platform.FolderFilter = value; }
 
     public async Task<ImageData?> OpenPhotoAsync(string photoId, int maxLongEdge, CancellationToken ct = default)

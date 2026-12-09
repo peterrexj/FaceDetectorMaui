@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.RecentlyRemovedPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
+    Shell.NavBarIsVisible="True"
+    Shell.TabBarIsVisible="False"
+    Shell.BackgroundColor="{DynamicResource FaceAppBg}"
+    Shell.ForegroundColor="{DynamicResource FaceAppAccent}"
+    Shell.TitleColor="{DynamicResource FaceAppFg}"
+    x:DataType="vm:RecentlyRemovedViewModel"
+    Title="Recently removed">
+    <Grid RowDefinitions="Auto,*" Padding="{StaticResource PagePaddingList}" RowSpacing="12">
+        <Label Text="{Binding Subtitle}" Style="{StaticResource MutedLabel}" FontSize="14" IsVisible="{Binding Subtitle, Converter={StaticResource StringToBool}}" />
+        <CollectionView Grid.Row="1" ItemsSource="{Binding People}" SelectionMode="None">
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="340" MinSpan="1" MaxSpan="3" UseTileSize="False" /></CollectionView.Behaviors>
+            <CollectionView.ItemsLayout><GridItemsLayout Orientation="Vertical" Span="1" HorizontalItemSpacing="10" VerticalItemSpacing="10" /></CollectionView.ItemsLayout>
+            <CollectionView.EmptyView>
+                <Label Text="Nothing in the trash." Style="{StaticResource MutedLabel}" HorizontalOptions="Center" Margin="0,40" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:RemovedPersonItem">
+                    <Border Style="{StaticResource CardStyle}" Padding="12">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Border StrokeShape="RoundRectangle 28" StrokeThickness="0" WidthRequest="56" HeightRequest="56" VerticalOptions="Start" Background="{DynamicResource FaceAppSurface}">
+                                <Image Source="{Binding Thumbnail}" Aspect="AspectFill" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="2">
+                                <Label Text="{Binding Title}" FontFamily="LatoBold" FontSize="16" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding CountText}" Style="{StaticResource MutedLabel}" />
+                                <Label Text="{Binding RemovedText}" Style="{StaticResource MutedLabel}" FontSize="12" LineBreakMode="WordWrap" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="2" Spacing="8" VerticalOptions="Center" WidthRequest="132">
+                                <Button Text="Restore" HeightRequest="44" Padding="14,0"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RecentlyRemovedViewModel}}, Path=RestoreCommand}" CommandParameter="{Binding .}" />
+                                <Button Text="Remove for good" Style="{StaticResource DangerButton}" FontSize="12" HeightRequest="36" Padding="8,0"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RecentlyRemovedViewModel}}, Path=DeleteForeverCommand}" CommandParameter="{Binding .}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</ContentPage>

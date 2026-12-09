@@ -29,6 +29,7 @@
     </Shell.Resources>
 
     <TabBar>
+        <ShellContent Title="Home" Route="Home" ContentTemplate="{DataTemplate views:HomePage}" Icon="icon_home.png" />
         <ShellContent Title="Photos" Route="Photos" ContentTemplate="{DataTemplate views:PhotosPage}" Icon="icon_photos.png" />
         <ShellContent Title="People" Route="People" ContentTemplate="{DataTemplate views:PeoplePage}" Icon="icon_people.png" />
         <ShellContent Title="Scan" Route="Scan" ContentTemplate="{DataTemplate views:ScanPage}" Icon="icon_scan.png" />

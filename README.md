@@ -5,7 +5,7 @@ FaceVault learns those names and then finds the same people across your library 
 device. No account, no cloud, no network code, no analytics.
 
 Built to the design in `plan.txt`, using the same SDK/TFMs, theme system and visual language as
-`LoanCalculatorMaui` (`net10.0-android36.0`, `net10.0-ios26.5`, MAUI 10.0.90, SDK 10.0.401).
+`LoanCalculatorMaui` (`net10.0-android36.0`, `net10.0-ios27.2`, MAUI 10.0.110, SDK 10.0.401).
 
 ## What it does
 
@@ -20,6 +20,10 @@ Built to the design in `plan.txt`, using the same SDK/TFMs, theme system and vis
 | **Not grouped yet** | Faces seen once (DBSCAN noise, `ClusterMinPoints = 2`) aren't people yet. They're listed here; tapping one opens its photo with that face selected. |
 
 **Look & feel** follows the Loan app's gradient hero cards, but each tab has its own: a photo collage (Photos), an avatar stack with chips (People), a progress ring (Scan), a "private by design" checklist (Settings) and a portrait banner (Person). Shared pieces in `Controls/`: `SectionCard` (accent-strip cards), `ResultBanner`, `Segmented`, `Chip`, `RingGauge`, `AvatarStack`, `PageHeader`. Everything is driven by the `FaceApp*` theme keys (including per-page `FaceAppHero*Start/End` gradients).
+
+## Releasing
+
+Store text, privacy answers, signing notes, the store-image / feature-graphic / promo-video tools and a pre-release check live in [`Resources/`](Resources/README.md). Start with `Resources/Docs/RELEASE-GUIDE.md`. **The bundled InsightFace models are non-commercial: see `Resources/Docs/LICENSING.md` before publishing.**
 
 ## Architecture
 
@@ -50,7 +54,7 @@ Develop on macOS **or** Windows. `TargetFrameworks` switches by host: macOS → 
 | Task | macOS | Windows |
 |---|---|---|
 | Unit tests (no device) | `dotnet test tests/FaceVault.Core.Tests` | same |
-| Build | `dotnet build -f net10.0-android36.0` / `-f net10.0-ios26.5` | `dotnet build -f net10.0-android36.0` / `-f net10.0-windows10.0.19041.0` |
+| Build | `dotnet build -f net10.0-android36.0` / `-f net10.0-ios27.2` | `dotnet build -f net10.0-android36.0` / `-f net10.0-windows10.0.19041.0` |
 | Run on iOS simulator | `./run-ios.sh` (`--device "iPad Pro 13-inch (M5)"`, `--logs`) | n/a |
 | Run on Android emulator | `pwsh ./run-android.ps1` (`-Tablet`, `-Avd <name>`) | `pwsh ./run-android.ps1` (or `powershell`) |
 | Run as Windows desktop app | n/a | `.\run-windows.ps1` (`-Release`, `-Photos D:\Pics`) |

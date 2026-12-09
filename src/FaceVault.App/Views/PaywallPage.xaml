@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FaceVault.App.Views.PaywallPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    x:DataType="vm:PaywallViewModel"
+    Title="Unlock">
+    <ScrollView>
+        <VerticalStackLayout Spacing="14" Padding="20,16" MaximumWidthRequest="640">
+            <Border Style="{StaticResource HeroStyle}" Padding="22,20">
+                <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                    <Label Text="{Binding LockEmoji}" FontSize="44" HorizontalOptions="Center" />
+                    <Label Text="{Binding Headline}" FontFamily="LatoBold" FontSize="26" HorizontalTextAlignment="Center" />
+                    <Label Text="{Binding Reason}" IsVisible="{Binding HasReason}" HorizontalTextAlignment="Center" Style="{StaticResource MutedLabel}" />
+                    <Label Text="One purchase. No subscription, no account. Everything still runs on your device." HorizontalTextAlignment="Center" Style="{StaticResource MutedLabel}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Padding="16,14">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,90,90" RowSpacing="10" ColumnSpacing="6">
+                    <Label Grid.Column="1" Text="Free" Style="{StaticResource CapsLabel}" HorizontalTextAlignment="Center" />
+                    <Label Grid.Column="2" Text="Full" Style="{StaticResource CapsLabel}" HorizontalTextAlignment="Center" />
+                    <Label Grid.Row="1" Text="Photos scanned" />
+                    <Label Grid.Row="1" Grid.Column="1" Text="{Binding FreePhotos}" HorizontalTextAlignment="Center" />
+                    <Label Grid.Row="1" Grid.Column="2" Text="Unlimited" FontFamily="LatoBold" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppAccent}" />
+                    <Label Grid.Row="2" Text="People you can open &amp; name" />
+                    <Label Grid.Row="2" Grid.Column="1" Text="{Binding FreePeople}" HorizontalTextAlignment="Center" />
+                    <Label Grid.Row="2" Grid.Column="2" Text="Everyone" FontFamily="LatoBold" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppAccent}" />
+                    <Label Grid.Row="3" Text="Merge, find duplicates, quick confirm, deep match" />
+                    <Label Grid.Row="3" Grid.Column="1" Text="—" HorizontalTextAlignment="Center" />
+                    <Label Grid.Row="3" Grid.Column="2" Text="✓" FontFamily="LatoBold" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppAccent}" />
+                    <Label Grid.Row="4" Text="Stays private, offline, on your device" />
+                    <Label Grid.Row="4" Grid.Column="1" Text="✓" HorizontalTextAlignment="Center" />
+                    <Label Grid.Row="4" Grid.Column="2" Text="✓" FontFamily="LatoBold" HorizontalTextAlignment="Center" TextColor="{DynamicResource FaceAppAccent}" />
+                </Grid>
+            </Border>
+
+            <Label Text="{Binding Message}" IsVisible="{Binding HasMessage}" HorizontalTextAlignment="Center" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+            <Button Text="{Binding UnlockText}" Command="{Binding BuyCommand}" IsVisible="{Binding IsLocked}" IsEnabled="{Binding IsIdle}" AutomationId="PaywallBuy" />
+            <Button Text="Restore purchase" Style="{StaticResource SecondaryButton}" Command="{Binding RestoreCommand}" IsVisible="{Binding IsLocked}" IsEnabled="{Binding IsIdle}" AutomationId="PaywallRestore" />
+            <Button Text="{Binding CloseText}" Style="{StaticResource GhostButton}" Command="{Binding CloseCommand}" AutomationId="PaywallClose" />
+            <Label Text="Payment is handled by the App Store or Google Play. Photos and faces never leave your device." Style="{StaticResource MutedLabel}" FontSize="12" HorizontalTextAlignment="Center" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

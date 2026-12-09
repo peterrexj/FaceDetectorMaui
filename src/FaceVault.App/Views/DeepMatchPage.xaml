@@ -17,15 +17,25 @@
             <ctl:FaceMatchTile />
         </DataTemplate>
     </ContentPage.Resources>
-    <Grid RowDefinitions="*,Auto" Padding="16,0,16,12" RowSpacing="8">
+    <!-- Narrow: one scroll — "who is this" and the lists form the header of the scan-results grid; confirm pinned at the bottom.
+         Wide: "who is this" moves into the left column (see code-behind) with confirm right under it; the faces fill the right. -->
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12" ColumnSpacing="20"
+          ctl:Responsive.WideColumns="380,*" ctl:Responsive.WideRows="*,Auto"
+          ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="*,Auto">
+        <ScrollView ctl:Responsive.Show="Wide" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+            <VerticalStackLayout x:Name="SideStack" Padding="0,8,0,8" />
+        </ScrollView>
         <!-- The faces found by "Scan unmarked faces" are the grid; everything above them scrolls along as the header -->
-        <CollectionView Grid.Row="0" ItemsSource="{Binding ScanMatches}" ItemTemplate="{StaticResource TileTemplate}" SelectionMode="None" AutomationId="DeepMatchGrid">
+        <CollectionView ItemsSource="{Binding ScanMatches}" ItemTemplate="{StaticResource TileTemplate}" SelectionMode="None" AutomationId="DeepMatchGrid"
+                        ctl:Responsive.WideCell="0,1,2,1" ctl:Responsive.NarrowCell="0,0">
+            <CollectionView.Behaviors><ctl:AdaptiveGridBehavior MinItemWidth="110" MinSpan="3" MaxSpan="10" /></CollectionView.Behaviors>
             <CollectionView.ItemsLayout>
                 <GridItemsLayout Orientation="Vertical" Span="3" HorizontalItemSpacing="4" VerticalItemSpacing="2" />
             </CollectionView.ItemsLayout>
 
             <CollectionView.Header>
-                <VerticalStackLayout Spacing="14" Padding="0,8,0,6" Style="{StaticResource CenteredContent}">
+                <VerticalStackLayout x:Name="HeaderHost" Spacing="14" Padding="0,8,0,6">
+                <VerticalStackLayout x:Name="WhoPanel" Spacing="14">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                         <ctl:MatchRing WidthRequest="116" HeightRequest="116" Source="{Binding PrimaryThumbnail}" Percent="{Binding PrimaryPercent}" AutomationId="DeepMatchPrimaryRing" />
                         <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="3">
@@ -63,6 +73,7 @@
                     <Border Style="{StaticResource CardStyle}" Padding="12,0" StrokeShape="RoundRectangle 12" Background="{DynamicResource FaceAppSurface}">
                         <Entry Text="{Binding NameText}" Placeholder="Someone else? Type a name" IsTextPredictionEnabled="False" IsSpellCheckEnabled="False" AutomationId="DeepMatchNameEntry" />
                     </Border>
+                </VerticalStackLayout>
 
                     <!-- 1. Faces the app already grouped with them -->
                     <HorizontalStackLayout Spacing="8">
@@ -91,7 +102,7 @@
             </CollectionView.EmptyView>
         </CollectionView>
 
-        <Button Grid.Row="1" Text="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" AutomationId="DeepMatchConfirmButton"
-                MaximumWidthRequest="{StaticResource ContentMaxWidth}" HorizontalOptions="Center" />
+        <Button Text="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanConfirm}" AutomationId="DeepMatchConfirmButton"
+                ctl:Responsive.WideCell="1,0" ctl:Responsive.NarrowCell="1,0" />
     </Grid>
 </ContentPage>

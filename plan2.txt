@@ -1,0 +1,880 @@
+Yes. If **cost is a major constraint**, I would seriously consider replacing the InsightFace pretrained weights rather than buying an expensive commercial licence.
+
+One important clarification: you don't necessarily need to throw away all your InsightFace-related engineering. **InsightFace's code is MIT and commercially usable; its supplied pretrained model weights are the problem.** InsightFace explicitly says its public pretrained models such as `buffalo_l`, `buffalo_s`, `antelopev2`, etc. are non-commercial unless separately licensed. [GitHub](https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md?utm_source=chatgpt.com)
+
+For your offline MAUI photo-recognition application, there are some promising **$0 commercial-use options**.
+
+## The shortlist
+
+| Option | Recognition | Licence | Cost | Mobile suitability | My view |
+|---|---|---|---:|---|---|
+| **OpenCV SFace** | ✅ | Apache 2.0 | **$0** | ⭐⭐⭐⭐⭐ | **Best starting point** |
+| **AuraFace v1** | ✅ | Apache 2.0 | **$0** | ⭐⭐⭐ | **Best accuracy candidate to test** |
+| YuNet + SFace | Detection + Recognition | MIT + Apache 2.0 | **$0** | ⭐⭐⭐⭐⭐ | **Best complete cheap stack** |
+| YuNet + AuraFace | Detection + Recognition | MIT + Apache 2.0 recognition | **$0** | ⭐⭐⭐ | **Potentially stronger recognition** |
+| Train your own ArcFace-style model | ✅ | You control it | $$$ / effort | Depends | Later |
+| Buy InsightFace licence | ✅ | Commercial | Unknown/custom | ⭐⭐⭐⭐ | Only if price works |
+| AdaFace public pretrained models | ✅ | Restricted | — | — | ❌ Avoid |
+| InsightFace Buffalo/Antelope | ✅ | Non-commercial weights | — | ⭐⭐⭐⭐ | ❌ Don't ship without licence |
+
+The first two are where I'd concentrate.
+
+---
+
+# 1. OpenCV SFace — probably your best first move
+
+This is surprisingly attractive for your situation.
+
+OpenCV maintains **SFace**, a face-recognition model in its model zoo. The SFace directory explicitly states:
+
+> all files in the directory are licensed under **Apache 2.0**. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/README.md?utm_source=chatgpt.com)
+
+Apache 2.0 permits commercial use and redistribution subject to its notice/licence requirements.
+
+So:
+
+```text
+SFace
+──────────────────────
+Commercial use     ✅
+Paid licence       ❌
+Offline             ✅
+Pretrained          ✅
+ONNX                ✅
+Embedding           ✅
+Mobile capable      ✅
+Redistribution      ✅*
+```
+
+`*` subject to Apache 2.0 obligations.
+
+And importantly, it's not merely a detector.
+
+It generates face embeddings.
+
+OpenCV exposes:
+
+```text
+face
+ ↓
+SFace
+ ↓
+embedding
+ ↓
+cosine similarity
+```
+
+OpenCV's implementation uses `FaceRecognizerSF`, with cosine or L2 matching. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/sface.py?utm_source=chatgpt.com)
+
+### Model
+
+The OpenCV Zoo model is:
+
+```text
+face_recognition_sface_2021dec.onnx
+```
+
+and it's based on MobileFaceNet. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/README.md?utm_source=chatgpt.com)
+
+That's attractive for your MAUI app because MobileFaceNet was designed to be relatively lightweight.
+
+---
+
+# 2. Pair it with YuNet
+
+This gives you an entirely commercially permissive stack without purchasing a model.
+
+YuNet does:
+
+```text
+Photo
+ ↓
+YuNet
+ ↓
+Face bounding box
++
+5 landmarks
+```
+
+SFace does:
+
+```text
+Face + landmarks
+ ↓
+Alignment
+ ↓
+SFace
+ ↓
+Embedding
+```
+
+The OpenCV YuNet directory explicitly says all its files are **MIT licensed**. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/README.md?utm_source=chatgpt.com)
+
+So the complete architecture becomes:
+
+```text
+                    PHOTO
+                      │
+                      ▼
+               ┌─────────────┐
+               │    YuNet    │
+               │     MIT     │
+               └──────┬──────┘
+                      │
+          face + five landmarks
+                      │
+                      ▼
+               Face Alignment
+                      │
+                      ▼
+               ┌─────────────┐
+               │    SFace    │
+               │ Apache 2.0  │
+               └──────┬──────┘
+                      │
+                      ▼
+                  Embedding
+                      │
+                      ▼
+              L2 normalization
+                      │
+                      ▼
+              Cosine similarity
+                      │
+                      ▼
+                  Clustering
+                      │
+                      ▼
+                    People
+```
+
+Cost:
+
+# **$0**
+
+No API.
+
+No server.
+
+No recurring licence.
+
+No Internet.
+
+---
+
+# 3. There's another interesting option: AuraFace
+
+This one is worth testing against SFace.
+
+**AuraFace v1** was specifically released as a commercially usable alternative to the restricted ArcFace/InsightFace weights.
+
+Its current model repository identifies the model as **Apache 2.0**. [Hugging Face](https://huggingface.co/fal/AuraFace-v1/tree/main?utm_source=chatgpt.com)
+
+More importantly, the model author explicitly describes it as trained on commercially/publicly available sources to enable commercial usage. [Hugging Face](https://huggingface.co/fal/AuraFace-v1)
+
+Architecture:
+
+```text
+ResNet100
++
+ArcFace-style additive angular margin
+```
+
+Output:
+
+```text
+512-dimensional embedding
+```
+
+So conceptually it's much closer to what you're already doing with InsightFace.
+
+---
+
+# 4. AuraFace could make migration easier
+
+If you're currently doing:
+
+```text
+InsightFace
+   │
+   ▼
+112 × 112 aligned face
+   │
+   ▼
+ArcFace
+   │
+   ▼
+512-D embedding
+```
+
+AuraFace gives you approximately the same conceptual interface:
+
+```text
+YuNet
+   │
+   ▼
+112 × 112 aligned face
+   │
+   ▼
+AuraFace
+   │
+   ▼
+512-D embedding
+```
+
+The official AuraFace model card says it's an ArcFace-style ResNet100 model and reports:
+
+```text
+LFW       99.650%
+CFP-FP    95.186%
+AgeDB     96.100%
+CALFW     94.700%
+CPLFW     90.933%
+```
+
+Those are the publisher's benchmark results, not something I'd treat as proof of performance for your photo-library workload. You need to benchmark it against your own data. [Hugging Face](https://huggingface.co/fal/AuraFace-v1)
+
+---
+
+# 5. One big warning with AuraFace
+
+Don't download the whole AuraFace package and blindly ship it.
+
+The repository contains:
+
+```text
+glintr100.onnx       ← AuraFace recognition
+
+scrfd_10g_bnkps.onnx
+2d106det.onnx
+1k3d68.onnx
+genderage.onnx
+```
+
+The recognition model is the part we're interested in.
+
+There is an important provenance issue around the **other bundled files** because some derive from InsightFace models. A TFLite conversion project for AuraFace specifically excludes those other models for that reason. [Hugging Face](https://huggingface.co/eungsang/auraface-v1-tflite?utm_source=chatgpt.com)
+
+So I would ship:
+
+```text
+YuNet
++
+AuraFace recognition model
+```
+
+not:
+
+```text
+AuraFace package
+including InsightFace detector
+```
+
+That keeps the licence story much cleaner.
+
+---
+
+# 6. Therefore I'd benchmark two configurations
+
+Rather than searching endlessly for models, build a tiny abstraction:
+
+```csharp
+public interface IFaceEmbeddingModel
+{
+    int Dimensions { get; }
+
+    Task<float[]> GenerateAsync(
+        FaceImage face,
+        CancellationToken cancellationToken);
+}
+```
+
+Then implement:
+
+```text
+SFaceEmbeddingModel
+
+AuraFaceEmbeddingModel
+```
+
+Your application doesn't care which one wins.
+
+---
+
+# 7. Test them side-by-side
+
+Create approximately:
+
+```text
+50 people
+
+20 photos/person
+
+≈ 1,000 photos
+```
+
+Ideally include:
+
+```text
+different years
+different lighting
+different phones
+side profiles
+glasses
+sunglasses
+beards
+different hairstyles
+group photos
+poor-quality photos
+```
+
+Then test:
+
+```text
+                  SFace       AuraFace
+──────────────────────────────────────
+Same-person score
+Different-person score
+False matches
+Missed matches
+Age variation
+Pose variation
+Low-light
+Inference time
+Model size
+RAM
+Battery
+```
+
+The most important measurement isn't simply LFW accuracy.
+
+It's the separation between:
+
+```text
+same person
+     │
+     │
+     │
+     │     ┌─────────┐
+     └────►│ scores  │
+           └─────────┘
+
+
+different people
+     │
+     │
+     └────►┌───────┐
+           │scores │
+           └───────┘
+```
+
+You want as little overlap as possible.
+
+---
+
+# 8. SFace has a major mobile advantage
+
+AuraFace's ONNX recognition model is around **261 MB**. [Hugging Face](https://huggingface.co/imagent/auraface-onnx?utm_source=chatgpt.com)
+
+That's significant for a mobile app.
+
+SFace is MobileFaceNet-based. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/README.md?utm_source=chatgpt.com)
+
+So you may discover:
+
+```text
+             SFace       AuraFace
+
+Model size     small       ~261 MB
+CPU            lower       higher
+RAM            lower       higher
+Accuracy       good        potentially better
+Mobile UX      ★★★★★       ★★★
+```
+
+That's why I wouldn't automatically choose AuraFace even if its recognition accuracy proves somewhat better.
+
+For a photo scanner processing:
+
+```text
+10,000
+30,000
+50,000
+```
+
+photos, efficiency matters enormously.
+
+---
+
+# 9. You could even have two modes later
+
+Potentially:
+
+```text
+Settings
+
+Recognition Quality
+
+● Standard
+  Faster / lower battery
+  SFace
+
+○ High Accuracy
+  Slower / larger model
+  AuraFace
+```
+
+But **don't build this initially**.
+
+Pick one model after benchmarking.
+
+---
+
+# 10. Another possibility: use platform detection
+
+Remember, detection and recognition don't have to use the same provider.
+
+You could have:
+
+### Android
+
+```text
+ML Kit
+   ↓
+Face detection
+   ↓
+landmarks
+   ↓
+SFace
+```
+
+### iOS
+
+```text
+Apple Vision
+   ↓
+Face detection
+   ↓
+landmarks
+   ↓
+SFace
+```
+
+That would mean you only need to distribute the recognition model.
+
+However, I like **YuNet** because you can potentially have identical detection/alignment behaviour across Android and iOS.
+
+---
+
+# 11. Models I would be careful about
+
+There are a lot of GitHub repositories that look commercially usable because you see:
+
+```text
+MIT
+```
+
+at the top.
+
+That often only covers the **code**.
+
+For example:
+
+```text
+Repository
+   │
+   ├── source code → MIT
+   │
+   └── model.onnx
+          │
+          └── trained on restricted dataset
+```
+
+The weights may have different rights.
+
+This is exactly the InsightFace situation.
+
+InsightFace says:
+
+```text
+CODE
+MIT
+commercial OK
+
+MODEL WEIGHTS
+non-commercial research
+``` :chatgpt-content-reference{index="11"}
+
+
+---
+
+# 12. AdaFace doesn't solve the problem
+
+AdaFace is an excellent recognition model technically.
+
+But its current project documentation explicitly says its pretrained models are free for **non-commercial research**, with commercial use requiring a licence. :chatgpt-content-reference{index="12"}
+
+So you'd essentially move from:
+
+```text
+InsightFace licensing problem
+```
+
+to:
+
+```text
+AdaFace licensing problem
+```
+
+No benefit.
+
+I'd remove it from consideration.
+
+---
+
+# 13. Be careful with random MobileFaceNet models
+
+You will find dozens of repositories saying:
+
+```text
+MobileFaceNet
+MIT
+```
+
+That doesn't automatically mean the **weights** are safe.
+
+Many were trained on:
+
+```text
+MS-Celeb-1M
+MS1M
+MS1MV2
+CASIA-WebFace
+WebFace600K
+Glint360K
+```
+
+and model/data provenance can become complicated.
+
+I wouldn't build a commercial product around a random GitHub ONNX file simply because its repository says MIT.
+
+---
+
+# 14. Training your own model
+
+There is another route:
+
+```text
+Open architecture
+      +
+commercially licensed dataset
+      ↓
+Train
+      ↓
+Your weights
+```
+
+For example:
+
+```text
+MobileFaceNet
++
+ArcFace/SFace loss
++
+legitimately licensed training data
+```
+
+Then:
+
+```text
+YourFaceModel.onnx
+```
+
+You control the resulting model weights subject to the underlying code/data licences.
+
+But the problem becomes **data**, not the architecture.
+
+Training high-quality face recognition requires a large and diverse identity dataset. That's not where I'd spend money during an early product stage.
+
+---
+
+# 15. Don't train from scratch yet
+
+I would postpone that until you have customers.
+
+Your progression should be:
+
+```text
+V1
+─────────────────────
+YuNet + SFace
+$0
+
+
+        ↓ product proves viable
+
+
+V2
+─────────────────────
+Evaluate AuraFace
+$0
+
+
+        ↓ meaningful revenue
+
+
+V3
+─────────────────────
+Evaluate:
+
+commercial InsightFace
+or
+commercial specialist model
+or
+own training
+```
+
+That prevents AI licensing from becoming a large upfront expense.
+
+---
+
+# 16. Your current InsightFace work isn't necessarily wasted
+
+This is important.
+
+Suppose today you have:
+
+```text
+SCRFD
+   ↓
+face landmarks
+   ↓
+alignment
+   ↓
+Buffalo_L
+   ↓
+512 embedding
+   ↓
+cosine similarity
+   ↓
+SQLite
+   ↓
+clustering
+```
+
+You can migrate to:
+
+```text
+YuNet
+   ↓
+face landmarks
+   ↓
+alignment
+   ↓
+SFace
+   ↓
+embedding
+   ↓
+cosine similarity
+   ↓
+SQLite
+   ↓
+clustering
+```
+
+Most of this remains:
+
+```text
+✓ database
+✓ clustering
+✓ person management
+✓ photo indexing
+✓ similarity architecture
+✓ UI
+✓ scanning
+✓ caching
+✓ thumbnails
+✓ people grouping
+```
+
+You're replacing mainly:
+
+```text
+Detector
+
++
+
+Embedder
+```
+
+---
+
+# 17. Embeddings must be regenerated
+
+There is one unavoidable migration issue.
+
+You **cannot assume embeddings generated by InsightFace Buffalo are comparable to SFace or AuraFace embeddings**.
+
+So when changing:
+
+```text
+Buffalo_L
+      ↓
+SFace
+```
+
+you need:
+
+```text
+Face records
+
+old:
+Model = buffalo_l
+
+new:
+Model = sface_v1
+```
+
+and reprocess the faces.
+
+This reinforces something from the architecture plan:
+
+```csharp
+FaceEmbedding
+{
+    ModelId
+    ModelVersion
+    Dimensions
+    Vector
+}
+```
+
+Never store a vector without its model identity.
+
+---
+
+# 18. You can avoid re-reading every full photo
+
+There's another optimization.
+
+If you've already cached aligned face crops:
+
+```text
+faces/
+  face001.webp
+  face002.webp
+  face003.webp
+```
+
+you could potentially regenerate:
+
+```text
+InsightFace embedding
+       ↓
+DELETE
+
+cached face
+       ↓
+SFace
+       ↓
+new embedding
+```
+
+without rerunning full-resolution photo detection.
+
+That could make migration dramatically faster.
+
+But only do this if the cached crops/alignment satisfy the new model's expected preprocessing.
+
+---
+
+# 19. What I would choose
+
+For your specific constraints:
+
+> MAUI mobile application  
+> offline  
+> photo library  
+> face grouping  
+> commercial product  
+> minimal cost
+
+I'd start with:
+
+```text
+╔══════════════════════════════════════╗
+║          RECOMMENDED V1             ║
+╠══════════════════════════════════════╣
+║                                      ║
+║ Face detection                       ║
+║        YuNet                         ║
+║        MIT                           ║
+║                                      ║
+║              ↓                       ║
+║                                      ║
+║ 5-point alignment                    ║
+║                                      ║
+║              ↓                       ║
+║                                      ║
+║ Face recognition                     ║
+║        SFace                         ║
+║        Apache 2.0                    ║
+║                                      ║
+║              ↓                       ║
+║                                      ║
+║ Embeddings                           ║
+║                                      ║
+║              ↓                       ║
+║                                      ║
+║ Cosine similarity                    ║
+║                                      ║
+║              ↓                       ║
+║                                      ║
+║ SQLite + clustering                  ║
+║                                      ║
+╠══════════════════════════════════════╣
+║ Cloud API:             NONE          ║
+║ AI API fees:           $0            ║
+║ Model licence fee:     $0            ║
+║ Internet required:     NO            ║
+╚══════════════════════════════════════╝
+```
+
+Both upstream model directories currently carry permissive licences: YuNet is MIT and SFace is Apache 2.0. [GitHub](https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/README.md?utm_source=chatgpt.com)
+
+Then I would run **AuraFace recognition-only** against exactly the same test corpus.
+
+If the result is:
+
+```text
+SFace
+95% acceptable clustering
+20 ms/face
+small model
+
+AuraFace
+97% acceptable clustering
+110 ms/face
+261 MB
+```
+
+I'd probably ship **SFace**.
+
+If instead:
+
+```text
+SFace
+many false clusters / false matches
+
+AuraFace
+dramatically better
+```
+
+then the additional model size may be worthwhile.
+
+### One final licensing caution
+
+I'm comfortable saying these are **strong candidates for commercial use based on their published licences**, but I wouldn't treat an AI answer as your final legal sign-off. Before publishing the app, archive the exact model file/version, upstream licence, model card and checksum you're shipping and have the licence/provenance reviewed. This is especially important with face recognition because a permissively licensed architecture doesn't automatically cleanse problematic third-party weights or training data.
+
+The encouraging part is that **you do have credible $0 alternatives**. You don't appear to be forced into either paying InsightFace or abandoning offline face recognition.
+

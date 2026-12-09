@@ -1,0 +1,4 @@
+Name (30):            FaceVault: Photo People Finder
+Subtitle (30):        Find people in your photos
+Promotional text (170): Name a face once and find that person across your whole library. Everything happens on your device: no account, no cloud, no uploads.
+Keywords (100):       faces,album,gallery,recognition,organize,tag,name,group,scan,family,private,offline,pictures

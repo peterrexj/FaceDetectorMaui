@@ -13,6 +13,7 @@ public sealed class FakeLibrary(IEnumerable<string> ids) : IPhotoLibrary
     public List<string> Ids { get; } = ids.ToList();
     public HashSet<string> Broken { get; } = [];
     public Task<IReadOnlyList<PhotoFolder>> GetFoldersAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PhotoFolder>>([]);
+    public Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
     public IReadOnlyCollection<string>? FolderFilter { get; set; }
     public Task<PhotoPermissionResult> RequestPermissionAsync() => Task.FromResult(PhotoPermissionResult.Granted);
     public Task<PhotoPermissionResult> CheckPermissionAsync() => Task.FromResult(PhotoPermissionResult.Granted);
@@ -87,18 +88,26 @@ public sealed class Harness : IDisposable
     public string Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"fv-{Guid.NewGuid():N}.db");
     public FaceDatabase Db; public PhotoRepository Photos; public FaceRepository Faces; public PersonRepository Persons;
     public ScanJobRepository Jobs; public SettingsRepository Settings; public RecognitionOptions Options = new();
+    public MergeHistoryRepository MergeHistory;
     public FakeEmbedder Embedder = new(); public FakeLibrary Library; public MemThumbs Thumbs = new();
-    public PersonService People; public ScanCoordinator Scanner;
+    public PersonService People; public ScanCoordinator Scanner; public FreeTierService? Gate; public TogglePremium Premium = new();
 
-    public Harness(IEnumerable<string> photoIds)
+    public Harness(IEnumerable<string> photoIds, bool free = false, FreeLimits? limits = null)
     {
         Db = new FaceDatabase(Path);
-        Photos = new(Db); Faces = new(Db); Persons = new(Db); Jobs = new(Db); Settings = new(Db);
+        Photos = new(Db); Faces = new(Db); Persons = new(Db); Jobs = new(Db); Settings = new(Db); MergeHistory = new(Db);
         Library = new FakeLibrary(photoIds);
-        People = new PersonService(Faces, Persons, new FaceMatcher(Options), new DbscanClusterer(Options), Embedder, Options);
+        if (free) { Premium.IsPremium = false; Gate = new FreeTierService(Premium, Persons, Photos, Db, limits); }
+        People = new PersonService(Faces, Persons, new FaceMatcher(Options), new DbscanClusterer(Options), Embedder, Options, MergeHistory, Gate);
         var proc = new FaceProcessingService(new FakeDetector(), new FakePreprocessor(), Embedder, Options);
-        Scanner = new ScanCoordinator(Library, Photos, Faces, Persons, Jobs, Settings, proc, People, Thumbs, Embedder);
+        Scanner = new ScanCoordinator(Library, Photos, Faces, Persons, Jobs, Settings, proc, People, Thumbs, Embedder, Gate);
     }
     public async Task RunScanAsync() { await Scanner.StartAsync(); }
     public void Dispose() { foreach (var f in Directory.GetFiles(System.IO.Path.GetTempPath(), System.IO.Path.GetFileName(Path) + "*")) try { File.Delete(f); } catch { } }
+}
+
+public sealed class TogglePremium : IPremiumState
+{
+    public bool IsPremium { get; set { field = value; Changed?.Invoke(); } } = true;
+    public event Action? Changed;
 }

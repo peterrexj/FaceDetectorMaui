@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
+    xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     Shell.NavBarIsVisible="True"
     Shell.TabBarIsVisible="False"
     Shell.BackgroundColor="{DynamicResource FaceAppBg}"
@@ -12,14 +13,20 @@
     x:DataType="vm:NamingViewModel"
     Title="Name people">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,8,16,12" RowSpacing="12" Style="{StaticResource CenteredContent}">
+    <!-- A single focused task, so it's centred (like a dialog) rather than left-aligned like the browsing pages.
+         Wide: who it is on the left, the name and choices on the right. Narrow: one column. -->
+    <Grid ctl:Responsive.WideColumns="*,6*,*" ctl:Responsive.NarrowColumns="*">
+    <Grid RowDefinitions="Auto,*,Auto" Padding="{StaticResource PagePadding}" RowSpacing="12" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="0,0">
         <VerticalStackLayout Spacing="6">
             <Label Text="{Binding StepText}" Style="{StaticResource TitleLabel}" FontSize="16" AutomationId="NamingStep" />
             <ProgressBar Progress="{Binding Progress}" ProgressColor="{DynamicResource FaceAppAccent}" />
         </VerticalStackLayout>
 
         <ScrollView Grid.Row="1" IsVisible="{Binding IsReviewing}">
-            <VerticalStackLayout Spacing="14" HorizontalOptions="Fill">
+            <Grid ColumnSpacing="40" RowSpacing="14" Padding="0,8,0,0"
+                  ctl:Responsive.WideColumns="*,*" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+            <VerticalStackLayout Spacing="14" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
                 <Border Style="{StaticResource RingStyle}" StrokeShape="RoundRectangle 93" WidthRequest="186" HeightRequest="186" HorizontalOptions="Center"><Border StrokeShape="RoundRectangle 90" StrokeThickness="0" Background="{DynamicResource FaceAppSurface}"><Image Source="{Binding Avatar}" Aspect="AspectFill" /></Border></Border>
                 <CollectionView ItemsSource="{Binding Samples}" HeightRequest="52" SelectionMode="None" ItemsLayout="HorizontalList" HorizontalOptions="Center">
                     <CollectionView.ItemTemplate>
@@ -38,6 +45,8 @@
                         </DataTemplate>
                     </CollectionView.ItemTemplate>
                 </CollectionView>
+            </VerticalStackLayout>
+            <VerticalStackLayout Spacing="14" VerticalOptions="Center" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0">
                 <Label Text="{Binding Title}" Style="{StaticResource TitleLabel}" FontSize="22" HorizontalTextAlignment="Center" />
                 <Label Text="{Binding Detail}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" />
 
@@ -58,6 +67,7 @@
                     </BindableLayout.ItemTemplate>
                 </FlexLayout>
             </VerticalStackLayout>
+            </Grid>
         </ScrollView>
 
         <VerticalStackLayout Grid.Row="1" Spacing="10" VerticalOptions="Center" HorizontalOptions="Center" IsVisible="{Binding IsDone}">
@@ -81,5 +91,6 @@
             </VerticalStackLayout>
             <Button Text="Done" Command="{Binding DoneCommand}" IsVisible="{Binding IsDone}" AutomationId="NamingDoneButton" />
         </VerticalStackLayout>
+    </Grid>
     </Grid>
 </ContentPage>

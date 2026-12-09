@@ -10,7 +10,7 @@ public enum MatchStrength { Possible, Close, VeryClose }
 /// <summary>One named person who might be the face in question. <see cref="Score"/> is cosine similarity (higher = closer).</summary>
 public sealed record DeepCandidate(Guid PersonId, string Name, float Score, int FacesCompared, Guid? RepresentativeFaceId)
 {
-    public MatchStrength Strength => Score >= 0.55f ? MatchStrength.VeryClose : Score >= 0.48f ? MatchStrength.Close : MatchStrength.Possible;
+    public MatchStrength Strength => Score >= MatchScale.StrongCosine ? MatchStrength.VeryClose : Score >= MatchScale.CloseCosine ? MatchStrength.Close : MatchStrength.Possible;
     public int Percent => MatchScale.ToPercent(Score);
 }
 
@@ -29,7 +29,7 @@ public sealed record LookalikeFace(Guid FaceId, string PhotoId, float Score)
 /// copies of the very same picture (the same photo imported twice) — those aren't "another photo of them".
 /// Suggestions only: nothing is saved until the user confirms.
 /// </summary>
-public sealed class DeepMatchService(PersonRepository persons, FaceRepository faces, IFaceEmbedder embedder, RecognitionOptions options)
+public sealed class DeepMatchService(PersonRepository persons, FaceRepository faces, IFaceEmbedder embedder, RecognitionOptions options, FreeTierService? gate = null)
 {
     public const int MaxCandidates = 5;
     public const int MaxListFaces = 60;
@@ -67,7 +67,8 @@ public sealed class DeepMatchService(PersonRepository persons, FaceRepository fa
             if (link is { IsConfirmed: true }) confirmedHere.Add(link.PersonId);
         }
 
-        var named = (await persons.GetAllAsync()).Where(p => p.IsNamed && !p.IsIgnored && p.DisplayName != null && !confirmedHere.Contains(p.Id)).ToList();
+        var unlocked = gate == null ? null : await gate.UnlockedPeopleAsync();
+        var named = (await persons.GetAllAsync()).Where(p => p.IsNamed && !p.IsIgnored && p.DisplayName != null && !confirmedHere.Contains(p.Id) && (unlocked == null || unlocked.Contains(p.Id))).ToList();
         var q = VectorMath.FromBytes(face.Embedding!);
         var floor = Math.Max(0.2f, options.PossibleMatchThreshold - 0.12f);
         var result = new List<DeepCandidate>();

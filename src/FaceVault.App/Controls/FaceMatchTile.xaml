@@ -3,12 +3,13 @@
     x:Class="FaceVault.App.Controls.FaceMatchTile"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:svc="clr-namespace:FaceVault.App.Services"
     xmlns:vm="clr-namespace:FaceVault.App.ViewModels"
     xmlns:ctl="clr-namespace:FaceVault.App.Controls"
     x:DataType="vm:LookalikeItem">
     <ContentView.Content>
-        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="1" WidthRequest="108" Margin="0,0,0,8" HorizontalOptions="Center">
-            <ctl:MatchRing WidthRequest="96" HeightRequest="96" Source="{Binding Thumbnail}" Percent="{Binding Percent}">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="1" WidthRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=FaceTileWidth}" Margin="0,0,0,8" HorizontalOptions="Center">
+            <ctl:MatchRing WidthRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=FaceRing}" HeightRequest="{Binding Source={x:Static svc:TileMetrics.Instance}, Path=FaceRing}" Source="{Binding Thumbnail}" Percent="{Binding Percent}">
                 <ctl:MatchRing.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ToggleCommand}" />
                 </ctl:MatchRing.GestureRecognizers>

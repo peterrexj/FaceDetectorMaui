@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FaceVault — wide-screen layout mockups (all screens)</title>
+<style>
+  :root{
+    --bg:#0A1A20; --fg:#E6F1F5; --muted:#8FA3B3; --accent:#5EEAD4; --accentFg:#06231F;
+    --surface:#102832; --tile:#0A222B; --border:#2C5663; --warn:#F2B665; --ok:#6FD6A0; --danger:#E57373;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#05090b;color:var(--fg);font-family:-apple-system,"Segoe UI",Lato,sans-serif;padding:32px}
+  h1{font-size:22px;margin:0 0 6px} .intro{color:var(--muted);max-width:980px;margin:0 0 18px;line-height:1.5;font-size:14px}
+  nav.toc{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 34px;font-size:13px;max-width:1600px}
+  nav.toc b{color:var(--muted);font-weight:700;margin-right:2px}
+  nav.toc a{color:var(--accent);text-decoration:none}
+  .group-title{font-size:13px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin:48px 0 18px;border-top:1px solid #1a2a30;padding-top:18px}
+  .screen{margin:0 0 56px}
+  .screen>h2{font-size:18px;margin:0 0 4px}
+  .screen>.note{color:var(--muted);font-size:13px;margin:0 0 14px;max-width:1100px;line-height:1.5}
+  .pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+  .label{font-size:11px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin:0 0 6px}
+  .device{background:var(--bg);border:10px solid #1b1f22;border-radius:28px;overflow:hidden;position:relative}
+  .ipad{width:1180px;height:820px}
+  .phone{width:390px;height:820px}
+  .content{position:absolute;inset:0 0 64px 0;overflow:hidden;padding:20px 24px}
+  .device.sub .content{inset:52px 0 0 0}
+  .phone .content{padding:16px}
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;justify-content:center;gap:34px;align-items:center;border-top:1px solid #13262e;font-size:11px;color:var(--muted)}
+  .tabbar span.on{color:var(--accent);background:#17323b;padding:8px 16px;border-radius:18px}
+  .navbar{position:absolute;left:0;right:0;top:0;height:52px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #13262e;font-weight:700;font-size:15px}
+  .navbar .back{position:absolute;left:14px;width:32px;height:32px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:16px}
+  .bottombar{position:absolute;left:0;right:0;bottom:0;padding:12px 24px;border-top:1px solid #13262e;background:#0c1e25;display:flex;gap:10px;align-items:center;justify-content:flex-end}
+  .phone .bottombar{padding:12px 16px}
+
+  /* building blocks */
+  .row{display:flex;align-items:center;gap:10px}
+  .spread{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .title{font-size:28px;font-weight:700;margin:0}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+  .chip{padding:6px 12px;border-radius:14px;background:var(--surface);font-size:12px;font-weight:600;white-space:nowrap}
+  .chip.on{background:var(--accent);color:var(--accentFg)}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;padding:2px;background:var(--tile)}
+  .seg span{padding:6px 14px;font-size:12px;color:var(--muted);border-radius:8px;white-space:nowrap}
+  .seg span.on{background:var(--accent);color:var(--accentFg);font-weight:700}
+  .seg.full{display:flex} .seg.full span{flex:1;text-align:center;padding:6px 4px}
+  .btn{padding:9px 16px;border-radius:12px;background:var(--accent);color:var(--accentFg);font-weight:700;font-size:13px;white-space:nowrap;text-align:center}
+  .btn2{padding:8px 14px;border-radius:12px;border:1.5px solid #5EEAD499;color:var(--accent);font-weight:700;font-size:13px;white-space:nowrap;text-align:center}
+  .btnd{padding:8px 14px;border-radius:12px;border:1.5px solid #E5737399;color:var(--danger);font-weight:700;font-size:13px;white-space:nowrap;text-align:center}
+  .card{border:1px solid var(--border);border-radius:18px;padding:16px;background:linear-gradient(135deg,#13303A,#1B3F4B)}
+  .card h3{margin:0;font-size:16px} .card p{margin:4px 0 0;color:var(--muted);font-size:12px}
+  .strip{display:flex;gap:18px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--surface);font-size:13px}
+  .strip b{font-size:16px}
+  .muted{color:var(--muted)}
+  .grid{display:grid;gap:8px}
+  .ph{border-radius:10px;height:118px;position:relative;background:linear-gradient(135deg,#2b5568,#3a3470)}
+  .ph:nth-child(3n){background:linear-gradient(135deg,#7c4a3a,#352a55)}
+  .ph:nth-child(4n){background:linear-gradient(135deg,#1f6b63,#17304f)}
+  .ph em{position:absolute;left:6px;bottom:6px;font-style:normal;font-size:10px;font-weight:700;background:var(--accent);color:var(--accentFg);padding:2px 7px;border-radius:7px}
+  .face{border-radius:12px;aspect-ratio:1;position:relative;background:linear-gradient(135deg,#2b5568,#3a3470)}
+  .face:nth-child(3n){background:linear-gradient(135deg,#7c4a3a,#352a55)}
+  .face.sel{outline:3px solid var(--ok);outline-offset:-3px}
+  .face.sel::after{content:"✓";position:absolute;right:5px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--ok);color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:18px}
+  .face em{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:9px;font-weight:700;background:var(--accent);color:var(--accentFg);padding:1px 5px;border-radius:6px}
+  .sec{font-size:11px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:14px 0 6px}
+  .person{border-radius:16px;padding:12px;text-align:center;background:linear-gradient(135deg,#2B5568,#3A3470);position:relative}
+  .person .av{width:64px;height:64px;border-radius:50%;margin:0 auto 8px;background:linear-gradient(135deg,#5EEAD4,#8B7CF6);padding:3px}
+  .person .av div{width:100%;height:100%;border-radius:50%;background:#102832}
+  .person b{font-size:13px;display:block} .person small{color:var(--muted);font-size:11px}
+  .person i{position:absolute;right:8px;top:6px;font-style:normal;color:#fff;opacity:.8}
+  .av{border-radius:50%;background:linear-gradient(135deg,#5EEAD4,#8B7CF6);padding:3px;flex:none}
+  .av>div{width:100%;height:100%;border-radius:50%;background:#1c3a44}
+  .avstack{display:flex} .avstack div{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#5EEAD4,#8B7CF6);border:2px solid var(--bg);margin-right:-8px}
+  .ring{width:110px;height:110px;border-radius:50%;border:10px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:30px;flex:none}
+  .cols{display:grid;gap:16px;align-items:start}
+  .stack{display:flex;flex-direction:column;gap:14px}
+  .kv{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
+  .slider{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) 55%,#24414a 55%);margin:8px 0 2px}
+  .input{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--muted)}
+  .listrow{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;border:1px solid var(--border);background:linear-gradient(135deg,#13303A,#1B3F4B)}
+  .listrow .grow{flex:1;min-width:0} .listrow b{font-size:14px;display:block} .listrow small{color:var(--muted);font-size:12px}
+  .photo-big{border-radius:16px;background:linear-gradient(135deg,#3a3470,#2b5568 50%,#7c4a3a);position:relative}
+  .box{position:absolute;border:2px solid var(--warn);border-radius:6px}
+  .box.ok{border-color:var(--ok)} .box.sel{border-color:var(--accent);border-width:3px}
+  .box span{position:absolute;top:-10px;left:-10px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--accentFg);font-size:10px;font-weight:700;text-align:center;line-height:20px}
+  .box.ok span{background:var(--ok)} .box.sel span{background:var(--accent)}
+  .vtabs{display:flex;flex-direction:column;gap:4px}
+  .vtabs span{padding:9px 12px;border-radius:10px;font-size:13px;color:var(--muted)}
+  .vtabs span.on{background:#17323b;color:var(--accent);font-weight:700}
+  .progress{height:6px;border-radius:3px;background:#24414a;overflow:hidden} .progress div{height:100%;background:var(--accent)}
+  .banner{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid var(--accent);background:#0f2a2f;font-size:13px}
+  .callout{border-left:3px solid var(--accent);padding:6px 10px;margin:8px 0 0;font-size:12px;color:var(--muted);background:#0e2229;border-radius:0 8px 8px 0}
+  .divider{height:1px;background:var(--border);margin:12px 0}
+</style>
+</head>
+<body>
+<h1>FaceVault: wide-screen layout mockups (every screen)</h1>
+<p class="intro">Each screen is shown at iPad landscape width (left) and phone width (right). Phone layouts stay close to today's. Only the wide layout changes. Teal callouts mark what's different from the current build. The tiles and faces are placeholders. Screens opened from a tab use a top navigation bar with ‹ back and have no tab bar, the same as the app today.</p>
+<nav class="toc" id="toc"></nav>
+<div id="root"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const tabs = on => `<div class="tabbar">${["Photos","People","Scan","Settings"].map(t=>`<span class="${t===on?'on':''}">${t}</span>`).join("")}</div>`;
+const navbar = t => `<div class="navbar"><div class="back">‹</div>${t}</div>`;
+const photos = (n, cols, h) => `<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${Array.from({length:n},(_,i)=>`<div class="ph" ${h?`style="height:${h}px"`:''}><em>${(i%7)+2} faces</em></div>`).join("")}</div>`;
+const people = (n, cols, sel) => `<div class="grid" style="grid-template-columns:repeat(${cols},1fr);gap:12px">${Array.from({length:n},(_,i)=>`<div class="person" ${sel&&sel(i)?'style="outline:2.5px solid var(--accent);outline-offset:-2px"':''}>${sel?'':'<i>⋯</i>'}<div class="av"><div></div></div><b>Person ${i+1}</b><small>${2+(i%3)} photos</small></div>`).join("")}</div>`;
+const faces = (n, cols, opts={}) => `<div class="grid" style="grid-template-columns:repeat(${cols},1fr);gap:${opts.gap||8}px">${Array.from({length:n},(_,i)=>`<div class="face ${opts.sel&&opts.sel(i)?'sel':''}">${opts.pct?`<em>${opts.pct(i)}%</em>`:''}</div>`).join("")}</div>`;
+const avatar = (s) => `<div class="av" style="width:${s}px;height:${s}px"><div></div></div>`;
+const callout = t => `<div class="callout">${t}</div>`;
+const bottombar = inner => `<div class="bottombar">${inner}</div>`;
+
+/* sub = pushed page (nav bar, no tabs). tab = tab page. */
+function device(kind, inner, {tab, sub, bar}={}) {
+  return `<div><div class="label">${kind==='ipad'?'iPad landscape':'Phone'}</div>
+  <div class="device ${kind} ${sub?'sub':''}">${sub?navbar(sub):''}
+    <div class="content" style="bottom:${(tab?64:0)+(bar?64:0)}px">${inner}</div>
+    ${bar||''}${tab?tabs(tab):''}
+  </div></div>`;
+}
+
+const sections = [];   // {group, id, name, note, wide, phone, opts}
+const add = (group, name, note, wide, phone, opts={}) => sections.push({group, id:name.toLowerCase().replace(/[^a-z0-9]+/g,'-'), name, note, wide, phone, opts});
+
+/* =====================================================================
+   PHOTOS
+   ===================================================================== */
+const photosToolbarWide = (browse) => `
+  <div class="spread">
+    <div><p class="title">Photos</p><p class="sub">89 faces · 16 photos · 0 named</p></div>
+    <div class="btn">＋ Choose a photo</div>
+  </div>
+  <div class="spread" style="margin-top:14px">
+    <div class="row"><span class="muted" style="font-size:12px">Browse</span>${["All","Date","Folders"].map(b=>`<span class="chip ${b===browse?'on':''}">${b}</span>`).join("")}</div>
+    <div class="seg"><span class="on">All</span><span>Needs tagging</span><span>Tagged</span></div>
+  </div>`;
+const photosToolbarPhone = (browse) => `
+  <p class="title">Photos</p><p class="sub">89 faces · 16 photos · 0 named</p>
+  <div class="btn" style="margin-top:12px">＋ Choose a photo</div>
+  <div class="row" style="margin-top:12px">${["All","Date","Folders"].map(b=>`<span class="chip ${b===browse?'on':''}">${b}</span>`).join("")}</div>
+  <div class="seg full" style="margin-top:10px"><span class="on">All</span><span>Needs</span><span>Tagged</span></div>`;
+
+add("Photos tab","Photos — All",
+  "Browse and the tag filter move down into a single toolbar right above the grid. The big collage card is dropped on wide screens.",
+  `${photosToolbarWide("All")}
+   ${callout("The title, stats, Browse chips, filter and Choose a photo now share one compact toolbar. The large collage card is gone, so the grid starts right under the toolbar instead of halfway down the page.")}
+   <div style="margin-top:12px">${photos(28,7)}</div>`,
+  `${photosToolbarPhone("All")}
+   ${callout("On a phone the same pieces stack in the same order. The collage card goes here too, since it only pushed the photos below the fold.")}
+   <div style="margin-top:12px">${photos(10,2)}</div>`,
+  {tab:"Photos"});
+
+add("Photos tab","Photos — Date (continuous)",
+  "Same toolbar, with Date selected. Section headers run down the scroll. A slim year/month jump list on the right lets you skip straight to a period on a big library.",
+  `${photosToolbarWide("Date")}
+   <div class="cols" style="grid-template-columns:1fr 120px;margin-top:6px">
+     <div>
+       <div class="sec">MARCH 2, 2026</div>${photos(5,7,100)}
+       <div class="sec">MARCH 1, 2026</div>${photos(9,7,100)}
+       <div class="sec">FEBRUARY 14, 2026</div>${photos(4,7,100)}
+     </div>
+     <div class="vtabs" style="margin-top:14px;font-size:12px"><span class="on">2026</span><span>&nbsp;&nbsp;March</span><span>&nbsp;&nbsp;February</span><span>2025</span><span>2024</span></div>
+   </div>
+   ${callout("New: a jump list beside the scroll (wide screens only), so a 10-year library doesn't mean endless scrolling.")}`,
+  `${photosToolbarPhone("Date")}
+   <div class="sec">MARCH 2, 2026</div>${photos(2,2,100)}
+   <div class="sec">MARCH 1, 2026</div>${photos(4,2,100)}`,
+  {tab:"Photos"});
+
+add("Photos tab","Photos — Folders",
+  "Folders as a grid of cover cards on wide screens instead of a narrow list. Hiding a folder is a menu on the card.",
+  `${photosToolbarWide("Folders")}
+   <div class="spread" style="margin-top:12px"><div class="sec" style="margin:0">8 FOLDERS</div><div class="btn2">Hidden folders (2)</div></div>
+   <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:14px;margin-top:10px">
+     ${["Camera","Screenshots","WhatsApp","Office party","Holiday 2025","Family","Downloads","Recents"].map((f,i)=>`<div><div class="ph" style="height:150px"><em>${12+i*7} photos</em></div><div class="spread" style="margin-top:6px"><b style="font-size:13px">${f}</b><span class="muted">⋯</span></div></div>`).join("")}
+   </div>
+   ${callout("Folder cards use a cover photo, like other gallery apps, instead of text rows. Opening one shows the normal photo grid with ‹ Folders in the toolbar.")}`,
+  `${photosToolbarPhone("Folders")}
+   <div class="stack" style="margin-top:12px;gap:8px">${["Camera","Screenshots","WhatsApp","Office party"].map((f,i)=>`<div class="listrow"><div class="ph" style="width:46px;height:46px;flex:none"></div><div class="grow"><b>${f}</b><small>${12+i*7} photos</small></div><span class="muted">⋯</span></div>`).join("")}</div>`,
+  {tab:"Photos"});
+
+add("Photos tab","Tag faces (one photo)",
+  "The biggest change on wide screens: the photo takes the left two-thirds, and the face list and naming panel sit in a side panel on the right. Nothing has to scroll under the photo any more.",
+  `<div class="cols" style="grid-template-columns:1fr 360px;height:100%">
+     <div class="photo-big" style="height:100%">
+       <div class="box ok" style="left:12%;top:20%;width:9%;height:16%"><span>✓</span></div>
+       <div class="box sel" style="left:32%;top:18%;width:9%;height:16%"><span>2</span></div>
+       <div class="box" style="left:52%;top:22%;width:9%;height:16%"><span>3</span></div>
+       <div class="box" style="left:72%;top:19%;width:9%;height:16%"><span>4</span></div>
+     </div>
+     <div class="stack">
+       <div class="spread"><b>1 of 4 named</b><div class="row"><div class="btn2" style="padding:6px 10px;font-size:12px">Look closer</div></div></div>
+       <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:8px">${[1,2,3,4].map(i=>`<div style="text-align:center"><div class="av" style="width:58px;height:58px;margin:0 auto;${i===2?'outline:3px solid var(--accent);':''}"><div></div></div><small class="muted" style="font-size:11px">${i===1?'Asha':'Face '+i}</small></div>`).join("")}</div>
+       <div class="card">
+         <div class="row">${avatar(54)}<div style="flex:1"><h3>Who is face 2?</h3></div><div class="btn2" style="padding:6px 10px;font-size:12px">Deep match</div></div>
+         <div class="input" style="margin-top:12px">Type a name</div>
+         <div class="sec">ALREADY NAMED · TAP TO PICK</div>
+         <div class="row">${[1,2,3].map(()=>avatar(40)).join("")}</div>
+         <div class="row" style="margin-top:14px"><div class="btn" style="flex:1">Save &amp; next</div><div class="btn2">Skip</div></div>
+       </div>
+       <div class="banner">3 more faces look like Asha · <b style="color:var(--accent)">Review</b></div>
+     </div>
+   </div>`,
+  `<div class="spread"><b>1 of 4 named</b><div class="btn2" style="padding:6px 10px;font-size:12px">Look closer</div></div>
+   <div class="photo-big" style="height:260px;margin-top:10px">
+     <div class="box sel" style="left:30%;top:25%;width:14%;height:20%"><span>2</span></div>
+     <div class="box" style="left:60%;top:28%;width:14%;height:20%"><span>3</span></div></div>
+   <div class="row" style="margin-top:10px;gap:12px">${[1,2,3,4].map(()=>avatar(52)).join("")}</div>
+   <div class="card" style="margin-top:10px"><div class="row">${avatar(44)}<h3 style="flex:1">Who is face 2?</h3></div><div class="input" style="margin-top:10px">Type a name</div><div class="row" style="margin-top:10px"><div class="btn" style="flex:1">Save &amp; next</div><div class="btn2">Skip</div></div></div>
+   ${callout("Phone layout is unchanged. The lower half scrolls in landscape (the fix from earlier).")}`,
+  {sub:"Tag faces"});
+
+add("Photos tab","Deep match",
+  "Two columns. Left: who this face is (candidates, name, confirm). Right: the faces to tag along with it (from your list, then the scan of unmarked faces).",
+  `<div class="cols" style="grid-template-columns:380px 1fr;height:calc(100% - 64px)">
+     <div class="stack">
+       <div class="row" style="gap:16px">${avatar(96)}<div><h3 style="margin:0;font-size:20px">Face 2</h3><p class="sub">84% match to Asha</p></div></div>
+       <div class="sec" style="margin-bottom:0">WHO IS THIS?</div>
+       <div class="stack" style="gap:6px">${["Asha · 84%","Priya · 61%","Meena · 52%"].map((c,i)=>`<div class="listrow" style="padding:8px 10px;${i===0?'border-color:var(--accent)':''}">${avatar(36)}<div class="grow"><b style="font-size:13px">${c.split(' · ')[0]}</b></div><small>${c.split(' · ')[1]}</small></div>`).join("")}</div>
+       <div class="input">Someone else? Type a name</div>
+       <div class="btn" style="margin-top:auto">Yes, it's Asha · tag 6 more faces</div>
+     </div>
+     <div>
+       <div class="sec" style="margin-top:0">FROM YOUR LIST · GROUPED AS ASHA</div>
+       ${faces(8,8,{sel:i=>i<5,pct:i=>92-i*4})}
+       <div class="divider"></div>
+       <div class="spread"><div class="sec" style="margin:0">NOT IN YOUR LIST YET</div><div class="btn2" style="padding:6px 10px;font-size:12px">Scan unmarked faces</div></div>
+       <div style="margin-top:10px">${faces(16,8,{sel:i=>i<1,pct:i=>81-i*2})}</div>
+     </div>
+   </div>
+   ${callout("The confirm button sits at the bottom of the left column, always in view, instead of a full-width bar under a long scroll.")}`,
+  `<div class="row" style="gap:12px">${avatar(72)}<div><h3 style="margin:0">Face 2</h3><p class="sub">84% match to Asha</p></div></div>
+   <div class="sec">WHO IS THIS?</div><div class="row">${[1,2,3].map(()=>avatar(54)).join("")}</div>
+   <div class="input" style="margin-top:10px">Someone else? Type a name</div>
+   <div class="sec">FROM YOUR LIST</div>${faces(8,4,{sel:i=>i<5})}`,
+  {sub:"Deep match", phoneOnlyBar:bottombar(`<div class="btn" style="flex:1">Yes, it's Asha · tag 6 more</div>`)});
+
+/* =====================================================================
+   PEOPLE
+   ===================================================================== */
+add("People tab","People",
+  "One header row holds every action. The two tall cards become one stats strip and one Next steps banner. The grid gets the rest of the page.",
+  `<div class="spread">
+     <div><p class="title">People</p><p class="sub">Name people so they're recognised in every photo</p></div>
+     <div class="row"><div class="btn2">Merge history</div><div class="btn2">Stopped tracking (2)</div><div class="btn2">Recently removed (1)</div><div class="btn">Select / Merge</div></div>
+   </div>
+   <div class="strip" style="margin-top:14px">
+     <div class="avstack"><div></div><div></div><div></div><div></div><div></div></div>
+     <span style="margin-left:6px"><b>5</b> people</span><span class="muted">·</span><span><b>0</b> named</span><span class="muted">·</span><span style="color:var(--accent)"><b>5</b> to name</span><span class="muted">·</span><span><b>77</b> faces not grouped</span>
+   </div>
+   <div class="card" style="margin-top:12px;padding:12px 16px;background:linear-gradient(135deg,#1F6B63,#17304F)">
+     <div class="spread"><div><h3>5 people need names · 77 faces not grouped</h3><p>Name them one by one, or browse the ungrouped faces.</p></div><div class="row"><div class="btn">Name</div><div class="btn2">View ungrouped</div></div></div>
+   </div>
+   ${callout("All page actions sit in one row at the top right. The two tall cards become a one-line stats strip and a one-line Next steps banner (more banners stack here when there are matches to confirm or duplicates to review). The grid fills the full width.")}
+   <div style="margin-top:12px">${people(14,7)}</div>`,
+  `<div class="spread"><p class="title">People</p><div class="btn" style="padding:7px 12px">Select</div></div>
+   <div class="row" style="margin-top:8px;flex-wrap:wrap"><div class="btn2" style="padding:6px 10px;font-size:12px">History</div><div class="btn2" style="padding:6px 10px;font-size:12px">Stopped (2)</div><div class="btn2" style="padding:6px 10px;font-size:12px">Removed (1)</div></div>
+   <div class="strip" style="margin-top:12px;flex-wrap:wrap;gap:8px"><span><b>5</b> people</span><span><b>0</b> named</span><span style="color:var(--accent)"><b>5</b> to name</span></div>
+   <div class="card" style="margin-top:10px;background:linear-gradient(135deg,#1F6B63,#17304F)"><h3>5 people need names</h3><p>77 faces aren't grouped yet.</p><div class="row" style="margin-top:10px"><div class="btn" style="flex:1">Name</div><div class="btn2" style="flex:1">View</div></div></div>
+   <div style="margin-top:12px">${people(6,2)}</div>`,
+  {tab:"People"});
+
+add("People tab","People — select / merge mode",
+  "Selecting people keeps the same page. The action bar is pinned at the bottom with Cancel, Stop tracking and Merge together, as you asked earlier.",
+  `<div class="spread"><div><p class="title">People</p><p class="sub">Tap people to select them</p></div><div class="btn2">Cancel</div></div>
+   <div style="margin-top:16px">${people(14,7,i=>i===1||i===4)}</div>
+   ${callout("The top-right Select button turns into Cancel. Selected cards get an accent outline and the ⋯ menus hide while selecting.")}`,
+  `<div class="spread"><p class="title">People</p><div class="btn2" style="padding:7px 12px">Cancel</div></div>
+   <div style="margin-top:12px">${people(6,2,i=>i===1)}</div>`,
+  {tab:"People", bar:`<div class="bottombar" style="bottom:64px"><span class="muted" style="margin-right:auto;font-size:13px">2 selected</span><div class="btn2">Cancel</div><div class="btn2">Stop tracking</div><div class="btn">Merge</div></div>`});
+
+add("People tab","Person page",
+  "Master/detail on wide screens. The left column is about the person (name, counts, the button to confirm all their faces, the 'Is this them?' check, and the stop tracking/remove actions). The right column is their photos.",
+  `<div class="cols" style="grid-template-columns:360px 1fr;height:calc(100% - 64px)">
+     <div class="stack">
+       <div class="card" style="background:linear-gradient(135deg,#7C4A3A,#352A55)">
+         <div class="row" style="gap:14px">${avatar(72)}<div><h3 style="font-size:20px">Unnamed person</h3><div class="row" style="margin-top:6px"><span class="chip">8 photos</span><span class="chip on">10 faces</span></div></div></div>
+         <div class="row" style="margin-top:12px"><div class="input" style="flex:1">Add a name</div><div class="btn">Save</div></div>
+       </div>
+       <div class="btn">Find &amp; confirm all their faces (8 waiting)</div>
+       <div class="card" style="border-left:4px solid var(--warn)"><h3>Is this them?</h3><p>These look least like the rest of the group.</p>
+         <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px">${[1,2,3,4].map(()=>`<div><div class="face"></div><div class="row" style="gap:4px;margin-top:4px"><div class="btn" style="flex:1;padding:4px">✓</div><div class="btnd" style="flex:1;padding:3px">✕</div></div></div>`).join("")}</div></div>
+       <div class="row" style="margin-top:auto"><div class="btn2" style="flex:1">Stop tracking</div><div class="btnd" style="flex:1">Remove</div></div>
+     </div>
+     <div><div class="sec" style="margin-top:0">PHOTOS</div>${photos(18,5,120)}</div>
+   </div>
+   ${callout("Today everything is one long scroll with the photos at the bottom. On wide screens the photos sit beside the person's details, and Stop tracking/Remove no longer hide below the last photo.")}`,
+  `<div class="card" style="background:linear-gradient(135deg,#7C4A3A,#352A55)"><div class="row" style="gap:12px">${avatar(60)}<div><h3>Unnamed person</h3><div class="row" style="margin-top:6px"><span class="chip">8 photos</span><span class="chip on">10 faces</span></div></div></div><div class="row" style="margin-top:10px"><div class="input" style="flex:1">Add a name</div><div class="btn">Save</div></div></div>
+   <div class="btn" style="margin-top:10px">Find &amp; confirm all their faces (8)</div>
+   <div class="card" style="margin-top:10px;border-left:4px solid var(--warn)"><h3>Is this them?</h3><div class="row" style="margin-top:8px">${[1,2,3].map(()=>`<div class="face" style="width:70px"></div>`).join("")}</div></div>
+   <div class="sec">PHOTOS</div>${photos(4,3,90)}`,
+  {sub:"Unnamed person"});
+
+add("People tab","Person workspace (Find & confirm all their faces)",
+  "Tabs become a left sidebar on wide screens, with that tab's actions underneath. The faces fill the rest of the width.",
+  `<div class="cols" style="grid-template-columns:260px 1fr;height:calc(100% - 64px)">
+     <div class="stack">
+       <div class="vtabs"><span class="on">To confirm (8)</span><span>Possible (12)</span><span>Confirmed (10)</span><span>Not them (2)</span></div>
+       <div class="divider" style="margin:4px 0"></div>
+       <div class="sec" style="margin:0">ACCEPT AT OR ABOVE</div>
+       <div class="seg full"><span class="on">80%+</span><span>85%+</span><span>90%+</span></div>
+       <div class="btn">Accept all 8</div>
+       <div class="divider" style="margin:4px 0"></div>
+       <div class="sec" style="margin:0">SELECTED: 2</div>
+       <div class="btn2">It's Asha (2)</div><div class="btnd">Not this person</div>
+       <div class="btn2" style="margin-top:auto">Add faces by hand…</div>
+     </div>
+     <div>
+       <div class="banner" style="margin-bottom:12px">Confirmed 6 faces as Asha. <span style="margin-left:auto" class="btn2">Undo</span><span class="btn">Done</span></div>
+       <p class="sub" style="margin:0 0 10px">8 faces look like Asha at 80% or better, from any group.</p>
+       ${faces(32,10,{sel:i=>i===2||i===5,pct:i=>96-i})}
+     </div>
+   </div>
+   ${callout("On the Confirmed tab the selected-faces actions become Move to another person… and Remove, and on Not them it becomes Put back, all in the same sidebar spot.")}`,
+  `<div class="seg full"><span class="on">Confirm</span><span>Possible</span><span>Done</span><span>Not</span></div>
+   <div class="sec">ACCEPT AT OR ABOVE</div><div class="seg full"><span class="on">80%+</span><span>85%+</span><span>90%+</span></div>
+   <div class="btn" style="margin-top:10px">Accept all 8</div>
+   <div style="margin-top:12px">${faces(12,4,{sel:i=>i===2,pct:i=>96-i})}</div>`,
+  {sub:"Asha", bar:undefined});
+
+add("People tab","Not grouped yet (and Add faces by hand)",
+  "A full-width face grid with a slim toolbar. In 'add by hand' mode the add button is pinned at the bottom.",
+  `<div class="spread"><p class="sub" style="margin:0">77 faces not in any group · tick the ones that are Asha. Tap ↗ to see the photo.</p><div class="row"><div class="btn2" style="padding:6px 10px;font-size:12px">Select all</div><div class="btn2" style="padding:6px 10px;font-size:12px">Clear</div></div></div>
+   <div style="margin-top:12px">${faces(40,12,{sel:i=>i===3||i===14||i===15})}</div>`,
+  `<p class="sub" style="margin:0">77 faces · tick the ones that are Asha</p><div style="margin-top:10px">${faces(20,4,{sel:i=>i===3})}</div>`,
+  {sub:"Not grouped yet", bar:bottombar(`<span class="muted" style="margin-right:auto;font-size:13px">3 selected</span><div class="btn">Add 3 to Asha</div>`)});
+
+add("People tab","Name people (guided)",
+  "A two-column card centred on the page: who it is on the left, the name and choices on the right. Buttons stay in view.",
+  `<div style="max-width:900px;margin:0 auto">
+     <div class="spread"><b>3 of 12</b><span class="muted" style="font-size:12px">Named 2 · Skipped 0</span></div>
+     <div class="progress" style="margin-top:8px"><div style="width:25%"></div></div>
+     <div class="cols" style="grid-template-columns:1fr 1fr;margin-top:30px;gap:40px">
+       <div style="text-align:center">${`<div class="av" style="width:220px;height:220px;margin:0 auto"><div></div></div>`}
+         <div class="row" style="justify-content:center;margin-top:14px">${[1,2,3,4,5].map(()=>avatar(44)).join("")}</div>
+         <p class="sub" style="margin-top:10px">Appears in 4 photos</p></div>
+       <div class="stack">
+         <h3 style="font-size:24px;margin:0">Who is this?</h3>
+         <div class="input">Type a name</div>
+         <div class="row" style="flex-wrap:wrap">${["Asha","Priya","Ravi"].map(n=>`<span class="btn2" style="padding:5px 12px;font-size:12px">${n}</span>`).join("")}</div>
+         <div class="banner">5 more faces look like Asha · <b style="color:var(--accent)">Review</b></div>
+         <div class="btn" style="margin-top:12px">Save &amp; next</div>
+         <div class="row"><div class="btn2" style="flex:1">Skip</div><div class="btn2" style="flex:1">See photo</div></div>
+       </div>
+     </div>
+   </div>
+   ${callout("Centred is right here because it's a single focused task (like a dialog), unlike the browsing pages.")}`,
+  `<b>3 of 12</b><div class="progress" style="margin-top:8px"><div style="width:25%"></div></div>
+   <div style="text-align:center;margin-top:20px"><div class="av" style="width:170px;height:170px;margin:0 auto"><div></div></div><h3 style="margin-top:14px">Who is this?</h3></div>
+   <div class="input" style="margin-top:12px">Type a name</div>`,
+  {sub:"Name people", phoneOnlyBar:bottombar(`<div class="btn2">Skip</div><div class="btn" style="flex:1">Save &amp; next</div>`)});
+
+add("People tab","Same person? (merge review)",
+  "The two people side by side, larger, with the decision buttons directly under them. Centred, since it's a focused one-at-a-time task.",
+  `<div style="max-width:960px;margin:0 auto">
+     <div class="spread"><b>2 of 5</b><span class="muted" style="font-size:12px">Merged 1 · Kept separate 0</span></div>
+     <div class="progress" style="margin-top:8px"><div style="width:30%"></div></div>
+     <div class="banner" style="margin-top:12px">Merged into "Asha". <span style="margin-left:auto" class="btn2">Undo</span><span class="btn">Done</span></div>
+     <div class="cols" style="grid-template-columns:1fr 1fr;margin-top:18px">
+       ${["Asha · 12 photos","Unnamed person · 3 photos"].map(t=>`<div class="card" style="text-align:center;padding:22px"><div class="av" style="width:150px;height:150px;margin:0 auto"><div></div></div><h3 style="margin-top:12px">${t.split(' · ')[0]}</h3><p>${t.split(' · ')[1]}</p><div class="row" style="justify-content:center;margin-top:10px">${[1,2,3,4].map(()=>avatar(40)).join("")}</div></div>`).join("")}
+     </div>
+     <div style="text-align:center;margin-top:14px"><span class="chip" style="background:var(--ok);color:var(--accentFg)">Very likely the same · 81% similar</span></div>
+     <div class="row" style="margin-top:18px"><div class="btn" style="flex:2">Same person — merge into Asha</div><div class="btnd" style="flex:1">Different people</div><div class="btn2" style="flex:1">Skip for now</div></div>
+   </div>`,
+  `<b>2 of 5</b><div class="progress" style="margin-top:8px"><div style="width:30%"></div></div>
+   <div class="cols" style="grid-template-columns:1fr 1fr;margin-top:14px;gap:10px">${[1,2].map(()=>`<div class="card" style="text-align:center;padding:12px"><div class="av" style="width:90px;height:90px;margin:0 auto"><div></div></div><h3 style="margin-top:8px;font-size:14px">Person</h3></div>`).join("")}</div>
+   <div style="text-align:center;margin-top:12px"><span class="chip" style="background:var(--ok);color:var(--accentFg)">Very likely · 81%</span></div>`,
+  {sub:"Same person?", phoneOnlyBar:bottombar(`<div class="btnd">Different</div><div class="btn2">Skip</div><div class="btn" style="flex:1">Merge</div>`)});
+
+add("People tab","Confirm matches (quick confirm)",
+  "People's groups flow in two columns on wide screens instead of one long column. The confirm button is pinned at the bottom.",
+  `<p class="sub" style="margin:0 0 12px">24 faces look like people you've named. Strong matches are ticked. Untick any that are wrong.</p>
+   <div class="cols" style="grid-template-columns:1fr 1fr">
+     ${["Asha · 9 faces","Ravi · 6 faces","Priya · 5 faces","Meena · 4 faces"].map((g,k)=>`<div class="card"><div class="spread"><div class="row">${avatar(44)}<div><h3>${g.split(' · ')[0]}</h3><p>${g.split(' · ')[1]}</p></div></div><div class="btn2" style="padding:5px 10px;font-size:12px">Select none</div></div><div style="margin-top:10px">${faces(+g.split(' · ')[1][0],6,{sel:i=>i<4,pct:i=>94-i*3})}</div></div>`).join("")}
+   </div>`,
+  `<p class="sub" style="margin:0 0 10px">24 faces look like people you've named.</p>
+   <div class="card"><div class="row">${avatar(40)}<h3>Asha</h3></div><div style="margin-top:8px">${faces(8,4,{sel:i=>i<4})}</div></div>`,
+  {sub:"Confirm matches", bar:bottombar(`<div class="btn" style="min-width:260px">Confirm 18 faces</div>`)});
+
+const listPage = (rows, action, cols, extra) => `<div class="grid" style="grid-template-columns:repeat(${cols},1fr);gap:10px">${rows.map(r=>`<div class="listrow">${avatar(48)}<div class="grow"><b>${r[0]}</b><small>${r[1]}</small></div>${action(r)}</div>`).join("")}</div>${extra||''}`;
+add("People tab","Stopped tracking",
+  "Lists become a 3-column card grid on wide screens, instead of a narrow list down the left side.",
+  `<p class="sub" style="margin:0 0 12px">These people are hidden from People and suggestions. New photos of them are still filed under them quietly.</p>
+   ${listPage([["Ravi","6 photos"],["Person 7","2 photos"],["Meena","4 photos"],["Person 9","1 photo"]],()=>`<div class="btn" style="padding:7px 12px">Track again</div>`,3)}`,
+  `<p class="sub" style="margin:0 0 10px">Hidden from People and suggestions.</p>${listPage([["Ravi","6 photos"],["Person 7","2 photos"]],()=>`<div class="btn" style="padding:7px 10px">Track again</div>`,1)}`,
+  {sub:"Stopped tracking"});
+
+add("People tab","Recently removed",
+  "Same 3-column card grid. Each card says how long until it's gone for good.",
+  `<p class="sub" style="margin:0 0 12px">Kept for 30 days, then removed for good.</p>
+   ${listPage([["Person 4","Removed today · 30 days left"],["Ravi","Removed 3 days ago · 27 days left"],["Person 11","Removed 20 days ago · 10 days left"]],()=>`<div class="stack" style="gap:4px"><div class="btn" style="padding:6px 10px">Restore</div><div class="btnd" style="padding:4px 8px;font-size:11px">Remove for good</div></div>`,3)}`,
+  `<p class="sub" style="margin:0 0 10px">Kept for 30 days.</p>${listPage([["Person 4","Today · 30 days left"],["Ravi","3 days ago · 27 left"]],()=>`<div class="btn" style="padding:6px 10px">Restore</div>`,1)}`,
+  {sub:"Recently removed"});
+
+add("People tab","Merge history",
+  "A readable timeline, grouped by day, using the full width instead of a narrow list.",
+  `<p class="sub" style="margin:0 0 6px">A record of merges you've made. This is view-only. Undo a merge from its banner right after it happens, or fix a face later from that person's Confirmed tab.</p>
+   ${["TODAY","DECEMBER 3"].map((d,k)=>`<div class="sec">${d}</div><div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">${(k===0?[["Person 6 → Asha","4 faces moved","7:12 pm"],["2 people → Ravi","9 faces moved · Person 3, Person 8","6:40 pm"]]:[["Person 2 → Priya","3 faces moved","11:02 am"]]).map(r=>`<div class="listrow"><div style="width:36px;height:36px;border-radius:50%;background:#17323b;display:flex;align-items:center;justify-content:center;color:var(--accent)">⇢</div><div class="grow"><b>${r[0]}</b><small>${r[1]}</small></div><small>${r[2]}</small></div>`).join("")}</div>`).join("")}`,
+  `<div class="sec" style="margin-top:0">TODAY</div><div class="stack" style="gap:8px"><div class="listrow"><div class="grow"><b>Person 6 → Asha</b><small>4 faces · 7:12 pm</small></div></div><div class="listrow"><div class="grow"><b>2 people → Ravi</b><small>9 faces · 6:40 pm</small></div></div></div>`,
+  {sub:"Merge history"});
+
+/* =====================================================================
+   SCAN
+   ===================================================================== */
+add("Scan tab","Scan",
+  "Two columns: the scan on the left, next steps on the right.",
+  `<p class="title">Scan</p><p class="sub">Your library, scanned on this device</p>
+   <div class="cols" style="grid-template-columns:1.1fr 1fr;margin-top:16px">
+     <div class="stack">
+       <div class="card" style="background:linear-gradient(135deg,#1F6B63,#17304F)">
+         <div class="row" style="gap:20px"><div class="ring">35</div>
+           <div><div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em">LIBRARY UP TO DATE</div>
+           <div style="font-size:17px;font-weight:700;margin-top:6px">89 faces</div><div style="font-size:17px;font-weight:700">5 people</div><div style="font-size:17px;font-weight:700;color:var(--accent)">82 to name</div></div></div>
+         <div class="btn" style="margin-top:16px">Scan for new photos</div>
+       </div>
+       <div class="card"><div class="spread"><div><div class="muted" style="font-size:11px;font-weight:700;letter-spacing:.06em">WHAT TO SCAN</div><h3 style="margin-top:2px">All photos</h3></div><div class="btn2">Choose folders</div></div></div>
+     </div>
+     <div class="stack">
+       <div class="card" style="background:linear-gradient(135deg,#7C4A3A,#352A55)"><h3>Next: tell me who's who</h3><p>Naming people is what lets the app recognise them in every photo.</p>
+         <div class="btn" style="margin-top:12px">Start naming · 65 to go</div><div class="btn2" style="margin-top:8px">77 faces not grouped yet · View</div></div>
+       <div class="card"><h3>Everything is scanned</h3><p>35 of 35 photos scanned · 89 faces · 5 people</p></div>
+       <p class="muted" style="font-size:12px;line-height:1.5;margin:0">Scanning is incremental and resumable. Photos never leave your device.</p>
+     </div>
+   </div>
+   ${callout("Two columns fill the width. Nothing is stranded on one side.")}`,
+  `<p class="title">Scan</p><p class="sub">Your library, scanned on this device</p>
+   <div class="card" style="margin-top:12px;background:linear-gradient(135deg,#1F6B63,#17304F)"><div class="row" style="gap:14px"><div class="ring" style="width:84px;height:84px;font-size:24px;border-width:8px">35</div><div><div style="font-weight:700">89 faces</div><div style="font-weight:700">5 people</div><div style="font-weight:700;color:var(--accent)">82 to name</div></div></div><div class="btn" style="margin-top:12px">Scan for new photos</div></div>
+   <div class="card" style="margin-top:12px;background:linear-gradient(135deg,#7C4A3A,#352A55)"><h3>Next: tell me who's who</h3><div class="btn" style="margin-top:10px">Start naming · 65 to go</div></div>
+   <div class="card" style="margin-top:12px"><div class="spread"><h3>All photos</h3><div class="btn2">Folders</div></div></div>`,
+  {tab:"Scan"});
+
+add("Scan tab","Scan — while scanning",
+  "Same two columns. The live progress replaces the summary, and Pause / Stop sit with the ring.",
+  `<p class="title">Scan</p><p class="sub">Scanning… keep the app open for the fastest scan</p>
+   <div class="cols" style="grid-template-columns:1.1fr 1fr;margin-top:16px">
+     <div class="card" style="background:linear-gradient(135deg,#1F6B63,#17304F)">
+       <div class="row" style="gap:20px"><div class="ring" style="border-color:var(--accent) #24414a #24414a var(--accent)">62%</div>
+       <div><div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em">SCANNING</div><div style="font-size:17px;font-weight:700;margin-top:6px">2,140 of 3,450 photos</div><div class="muted" style="font-size:13px">8.2 photos/sec · 1,204 faces · 18 people</div></div></div>
+       <div class="row" style="margin-top:16px"><div class="btn2" style="flex:1">Pause</div><div class="btnd" style="flex:1">Stop</div></div>
+     </div>
+     <div class="card"><h3>Found so far</h3><p>New people appear here as they're grouped.</p><div class="row" style="margin-top:10px">${[1,2,3,4,5,6].map(()=>avatar(44)).join("")}</div></div>
+   </div>`,
+  `<p class="title">Scan</p><div class="card" style="margin-top:12px;background:linear-gradient(135deg,#1F6B63,#17304F)"><div class="row"><div class="ring" style="width:84px;height:84px;font-size:20px;border-width:8px">62%</div><div><b>2,140 of 3,450</b><div class="muted" style="font-size:12px">8.2 photos/sec</div></div></div><div class="row" style="margin-top:12px"><div class="btn2" style="flex:1">Pause</div><div class="btnd" style="flex:1">Stop</div></div></div>`,
+  {tab:"Scan"});
+
+add("Scan tab","Choose folders",
+  "Folders in a two-column grid with checkboxes. The save button is pinned at the bottom.",
+  `<div class="listrow" style="max-width:520px"><div class="grow"><b>All folders</b><small>6 of 8 folders</small></div><div style="width:44px;height:26px;border-radius:13px;background:#24414a"></div></div>
+   <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
+     ${["Camera · 1,204","Screenshots · 340","WhatsApp · 880","Office party · 52","Holiday 2025 · 210","Family · 96","Downloads · 44","Recents · 3,450"].map((f,i)=>`<div class="listrow"><div class="grow"><b>${f.split(' · ')[0]}</b><small>${f.split(' · ')[1]} photos</small></div><div style="width:22px;height:22px;border-radius:6px;${i===1||i===6?'border:2px solid var(--border)':'background:var(--accent)'}"></div></div>`).join("")}
+   </div>`,
+  `<div class="listrow"><div class="grow"><b>All folders</b><small>6 of 8</small></div></div>
+   <div class="stack" style="gap:8px;margin-top:10px">${["Camera","Screenshots","WhatsApp"].map(f=>`<div class="listrow"><div class="grow"><b>${f}</b></div><div style="width:22px;height:22px;border-radius:6px;background:var(--accent)"></div></div>`).join("")}</div>`,
+  {sub:"Choose folders", bar:bottombar(`<div class="btn" style="min-width:240px">Use these 6 folders</div>`)});
+
+/* =====================================================================
+   SETTINGS
+   ===================================================================== */
+const setCard = (t, s, body) => `<div class="card"><h3>${t}</h3><p>${s}</p><div style="margin-top:10px">${body}</div></div>`;
+const privacy = `<div class="card" style="background:linear-gradient(135deg,#1F5C45,#10303A)"><h3>🔒 Private by design</h3><p>✓ Runs fully on this device · ✓ No account, no cloud · ✓ Excluded from backups</p><div class="row" style="margin-top:10px"><span class="chip">89 faces</span><span class="chip">35 photos</span><span class="chip">5 people</span></div></div>`;
+const storage = setCard("Storage used by FaceVault","Your original photos are never copied.",`<div class="kv"><span>Face database</span><b>1.2 MB</b></div><div class="kv"><span>Face pictures</span><b>640 KB</b></div><div class="kv"><span>Photo previews</span><b>3.1 MB</b></div><div class="kv" style="border-top:1px solid var(--border);margin-top:4px;padding-top:6px"><b>Total</b><b style="color:var(--accent)">4.9 MB</b></div>`);
+const appearance = setCard("Appearance","How FaceVault looks",`<div class="seg"><span class="on">Dark</span><span>Light</span></div><div class="sec">TILE SIZE</div><div class="seg"><span>Small</span><span class="on">Medium</span><span>Large</span><span>X-Large</span></div>`);
+const browsing = setCard("Browsing photos","How the Date view looks",`<div class="seg"><span class="on">Continuous</span><span>Years/months/days</span></div><div class="sec">GROUP HEADERS</div><div class="seg"><span class="on">By day</span><span>By month</span></div>`);
+const scanning = setCard("Scanning","Saver is gentler on heat and battery",`<div class="seg"><span class="on">Balanced</span><span>Fast</span><span>Saver</span></div>`);
+const matching = setCard("Matching","Higher means fewer wrong matches",`<div style="font-size:12px">Strong match</div><div class="slider"></div><div style="font-size:12px;margin-top:10px">Grouping</div><div class="slider" style="background:linear-gradient(90deg,var(--accent) 45%,#24414a 45%)"></div>`);
+const data = setCard("Your data","Rebuild or remove what the app keeps",`<div class="row"><div class="btn2">Rebuild face index</div><div class="btnd">Delete all face data</div></div>`);
+add("Settings tab","Settings",
+  "Two columns of cards, balanced by height.",
+  `<p class="title">Settings</p><p class="sub">Everything runs on this device</p>
+   <div class="cols" style="grid-template-columns:1fr 1fr;margin-top:16px">
+     <div class="stack">${privacy}${appearance}${browsing}</div>
+     <div class="stack">${storage}${scanning}${matching}${data}</div>
+   </div>
+   ${callout("The left column holds privacy and how the app looks. The right column holds storage, scanning, matching and your data. It fits on one iPad screen without scrolling.")}`,
+  `<p class="title">Settings</p><p class="sub">Everything runs on this device</p><div class="stack" style="margin-top:12px">${privacy}${storage}${appearance}</div>`,
+  {tab:"Settings"});
+
+/* ---------- render ---------- */
+let lastGroup = "", toc = "", html = "";
+for (const s of sections) {
+  if (s.group !== lastGroup) {
+    toc += `${lastGroup?'<span class="muted">|</span>':''}<b>${s.group}:</b>`;
+    html += `<div class="group-title">${s.group}</div>`;
+    lastGroup = s.group;
+  }
+  toc += `<a href="#${s.id}">${s.name}</a>`;
+  const wideOpts = {...s.opts, bar: s.opts.phoneOnlyBar ? undefined : s.opts.bar};
+  const phoneOpts = {...s.opts, bar: s.opts.phoneOnlyBar ?? s.opts.bar};
+  html += `<section class="screen" id="${s.id}"><h2>${s.name}</h2><p class="note">${s.note}</p><div class="pair">${device('ipad',s.wide,wideOpts)}${device('phone',s.phone,phoneOpts)}</div></section>`;
+}
+document.getElementById("toc").innerHTML = toc;
+document.getElementById("root").innerHTML = html;
+</script>
+</body>
+</html>

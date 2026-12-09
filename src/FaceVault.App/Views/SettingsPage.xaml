@@ -8,76 +8,116 @@
     x:DataType="vm:SettingsViewModel"
     Title="Settings">
     <ScrollView>
-        <VerticalStackLayout Spacing="12" Padding="16,12" Style="{StaticResource CenteredContent}">
-            <ctl:PageHeader Title="Settings" Subtitle="Everything runs on this phone" />
+        <VerticalStackLayout Spacing="12" Padding="16,12">
+            <ctl:PageHeader Title="Settings" Subtitle="Everything runs on this device" />
 
-            <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPrivacyBrush}" Padding="20,18">
-                <VerticalStackLayout Spacing="14">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                        <Border StrokeShape="RoundRectangle 32" StrokeThickness="0" WidthRequest="64" HeightRequest="64" VerticalOptions="Start" BackgroundColor="{DynamicResource FaceAppAccent}">
-                            <Label Text="🔒" FontSize="28" HorizontalOptions="Center" VerticalOptions="Center" />
-                        </Border>
-                        <VerticalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
-                            <Label Text="Private by design" FontFamily="LatoBold" FontSize="22" />
-                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Runs fully on this phone" FontSize="14" /></HorizontalStackLayout>
-                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="No account, no cloud" FontSize="14" /></HorizontalStackLayout>
-                            <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Excluded from backups" FontSize="14" /></HorizontalStackLayout>
+            <!-- Wide: two columns of cards (privacy + how it looks | storage, scanning, matching, data). Narrow: one column. -->
+            <Grid ColumnSpacing="16" RowSpacing="12"
+                  ctl:Responsive.WideColumns="*,*" ctl:Responsive.WideRows="Auto"
+                  ctl:Responsive.NarrowColumns="*" ctl:Responsive.NarrowRows="Auto,Auto">
+                <VerticalStackLayout Spacing="12" ctl:Responsive.WideCell="0,0" ctl:Responsive.NarrowCell="0,0">
+                    <Border Style="{StaticResource HeroStyle}" Background="{DynamicResource FaceAppHeroPrivacyBrush}" Padding="20,18">
+                        <VerticalStackLayout Spacing="14">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                                <Border StrokeShape="RoundRectangle 32" StrokeThickness="0" WidthRequest="64" HeightRequest="64" VerticalOptions="Start" BackgroundColor="{DynamicResource FaceAppAccent}">
+                                    <Label Text="🔒" FontSize="28" HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Border>
+                                <VerticalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                                    <Label Text="Private by design" FontFamily="LatoBold" FontSize="22" />
+                                    <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Runs fully on this device" FontSize="14" /></HorizontalStackLayout>
+                                    <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="No account, no cloud" FontSize="14" /></HorizontalStackLayout>
+                                    <HorizontalStackLayout Spacing="8"><Label Text="✓" TextColor="{DynamicResource FaceAppAccent}" FontFamily="LatoBold" /><Label Text="Excluded from backups" FontSize="14" /></HorizontalStackLayout>
+                                </VerticalStackLayout>
+                            </Grid>
+                            <FlexLayout Wrap="Wrap">
+                                <ctl:Chip Text="{Binding FaceTotal, StringFormat='{0} faces'}" Margin="0,0,8,0" />
+                                <ctl:Chip Text="{Binding PhotoTotal, StringFormat='{0} photos'}" Margin="0,0,8,0" />
+                                <ctl:Chip Text="{Binding PeopleTotal, StringFormat='{0} people'}" />
+                            </FlexLayout>
                         </VerticalStackLayout>
-                    </Grid>
-                    <FlexLayout Wrap="Wrap">
-                        <ctl:Chip Text="{Binding FaceTotal, StringFormat='{0} faces'}" Margin="0,0,8,0" />
-                        <ctl:Chip Text="{Binding PhotoTotal, StringFormat='{0} photos'}" Margin="0,0,8,0" />
-                        <ctl:Chip Text="{Binding PeopleTotal, StringFormat='{0} people'}" />
-                    </FlexLayout>
-                </VerticalStackLayout>
-            </Border>
+                    </Border>
 
-            <ctl:SectionCard Title="Storage used by FaceVault" Subtitle="Your original photos are never copied. This is only what the app itself keeps." StripKey="FaceAppSuccess">
-                <VerticalStackLayout Spacing="6" AutomationId="SettingsStorage">
-                    <Grid ColumnDefinitions="*,Auto"><Label Text="Face database (names, groups, face data)" FontSize="14" /><Label Grid.Column="1" Text="{Binding DbSize}" FontFamily="LatoBold" /></Grid>
-                    <Grid ColumnDefinitions="*,Auto"><Label Text="Face pictures (small crops)" FontSize="14" /><Label Grid.Column="1" Text="{Binding FaceThumbSize}" FontFamily="LatoBold" /></Grid>
-                    <Grid ColumnDefinitions="*,Auto"><Label Text="Photo previews (cache)" FontSize="14" /><Label Grid.Column="1" Text="{Binding PhotoThumbSize}" FontFamily="LatoBold" /></Grid>
-                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasPicked}"><Label Text="Photos you imported with the picker" FontSize="14" /><Label Grid.Column="1" Text="{Binding PickedSize}" FontFamily="LatoBold" /></Grid>
-                    <BoxView Style="{StaticResource SeparatorStyle}" />
-                    <Grid ColumnDefinitions="*,Auto"><Label Text="Total" FontFamily="LatoBold" /><Label Grid.Column="1" Text="{Binding TotalSize}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" /></Grid>
-                </VerticalStackLayout>
-            </ctl:SectionCard>
+                    <ctl:SectionCard Title="Appearance" Subtitle="Choose how FaceVault looks">
+                        <VerticalStackLayout Spacing="12">
+                            <ctl:Segmented Items="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" AutomationId="SettingsThemePicker" />
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Face &amp; people tile size" Style="{StaticResource CapsLabel}" />
+                                <ctl:Segmented Items="{Binding TileSizes}" SelectedIndex="{Binding TileSizeIndex}" AutomationId="SettingsTileSizePicker" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
 
-            <ctl:SectionCard Title="Appearance" Subtitle="Choose how FaceVault looks">
-                <VerticalStackLayout Spacing="12">
-                    <ctl:Segmented Items="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" AutomationId="SettingsThemePicker" />
-                    <VerticalStackLayout Spacing="6">
-                        <Label Text="Face &amp; people tile size" Style="{StaticResource CapsLabel}" />
-                        <ctl:Segmented Items="{Binding TileSizes}" SelectedIndex="{Binding TileSizeIndex}" AutomationId="SettingsTileSizePicker" />
-                    </VerticalStackLayout>
+                    <ctl:SectionCard Title="Browsing photos" Subtitle="How the Photos tab's Date view looks">
+                        <VerticalStackLayout Spacing="12">
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Date view style" Style="{StaticResource CapsLabel}" />
+                                <ctl:Segmented Items="{Binding DateViewModes}" SelectedIndex="{Binding DateViewModeIndex}" AutomationId="SettingsDateViewPicker" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="6">
+                                <Label Text="Group headers" Style="{StaticResource CapsLabel}" />
+                                <ctl:Segmented Items="{Binding DateGranularities}" SelectedIndex="{Binding DateGranularityIndex}" AutomationId="SettingsDateGranularityPicker" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
                 </VerticalStackLayout>
-            </ctl:SectionCard>
 
-            <ctl:SectionCard Title="Scanning" Subtitle="Saver is gentler on heat and battery; Fast uses more of the phone." StripKey="FaceAppWarning">
-                <ctl:Segmented Items="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" AutomationId="SettingsModePicker" />
-            </ctl:SectionCard>
+                <VerticalStackLayout Spacing="12" ctl:Responsive.WideCell="0,1" ctl:Responsive.NarrowCell="1,0">
+                    <ctl:SectionCard Title="Storage used by FaceVault" Subtitle="Your original photos are never copied. This is only what the app itself keeps." StripKey="FaceAppSuccess">
+                        <VerticalStackLayout Spacing="6" AutomationId="SettingsStorage">
+                            <Grid ColumnDefinitions="*,Auto"><Label Text="Face database (names, groups, face data)" FontSize="14" /><Label Grid.Column="1" Text="{Binding DbSize}" FontFamily="LatoBold" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto"><Label Text="Face pictures (small crops)" FontSize="14" /><Label Grid.Column="1" Text="{Binding FaceThumbSize}" FontFamily="LatoBold" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto"><Label Text="Photo previews (cache)" FontSize="14" /><Label Grid.Column="1" Text="{Binding PhotoThumbSize}" FontFamily="LatoBold" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasPicked}"><Label Text="Photos you imported with the picker" FontSize="14" /><Label Grid.Column="1" Text="{Binding PickedSize}" FontFamily="LatoBold" /></Grid>
+                            <BoxView Style="{StaticResource SeparatorStyle}" />
+                            <Grid ColumnDefinitions="*,Auto"><Label Text="Total" FontFamily="LatoBold" /><Label Grid.Column="1" Text="{Binding TotalSize}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" /></Grid>
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
 
-            <ctl:SectionCard Title="Matching" Subtitle="Higher = fewer wrong matches but more people split into several groups. Merge duplicates from the People tab.">
-                <VerticalStackLayout Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="AUTO-MATCH STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
-                        <Label Grid.Column="1" Text="{Binding StrongThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
-                    </Grid>
-                    <Slider Minimum="0.35" Maximum="0.8" Value="{Binding StrongThreshold}" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="GROUPING STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
-                        <Label Grid.Column="1" Text="{Binding ClusterThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
-                    </Grid>
-                    <Slider Minimum="0.3" Maximum="0.75" Value="{Binding ClusterThreshold}" />
+                    <ctl:SectionCard Title="Scanning" Subtitle="Saver is gentler on heat and battery; Fast uses more of the device." StripKey="FaceAppWarning">
+                        <ctl:Segmented Items="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" AutomationId="SettingsModePicker" />
+                    </ctl:SectionCard>
+
+                    <ctl:SectionCard Title="Matching" Subtitle="Higher = fewer wrong matches but more people split into several groups. Merge duplicates from the People tab.">
+                        <VerticalStackLayout Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="AUTO-MATCH STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding StrongThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
+                            </Grid>
+                            <Slider Minimum="0.35" Maximum="0.8" Value="{Binding StrongThreshold}" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="GROUPING STRICTNESS" Style="{StaticResource CapsLabel}" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding ClusterThreshold, StringFormat='{0:0.00}'}" FontFamily="LatoBold" TextColor="{DynamicResource FaceAppAccent}" />
+                            </Grid>
+                            <Slider Minimum="0.3" Maximum="0.75" Value="{Binding ClusterThreshold}" />
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
+
+                    <ctl:SectionCard Title="{Binding PlanTitle}" Subtitle="{Binding PlanDetail}" IsVisible="{Binding ShowPlanCard}" AutomationId="SettingsPlanCard">
+                        <VerticalStackLayout Spacing="8">
+                            <Button Text="Unlock FaceVault" Command="{Binding UnlockCommand}" IsVisible="{Binding IsFree}" AutomationId="SettingsUnlockButton" />
+                            <Button Text="Restore purchase" Style="{StaticResource SecondaryButton}" Command="{Binding RestorePurchaseCommand}" AutomationId="SettingsRestoreButton" />
+                            <HorizontalStackLayout Spacing="10" IsVisible="{Binding ShowDebugPremium}">
+                                <Label Text="Simulate full version (debug)" VerticalOptions="Center" />
+                                <Switch IsToggled="{Binding SimulateFull}" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
+
+                    <ctl:SectionCard Title="Recognition model (developer)" Subtitle="Debug builds only" StripKey="FaceAppWarning" IsVisible="{Binding ShowModelPicker}">
+                        <VerticalStackLayout Spacing="8">
+                            <Picker ItemsSource="{Binding ModelNames}" SelectedIndex="{Binding ModelIndex}" TextColor="{DynamicResource FaceAppFg}" TitleColor="{DynamicResource FaceAppMuted}" />
+                            <Label Text="{Binding ModelSwitchNote}" Style="{StaticResource MutedLabel}" FontSize="13" IsVisible="{Binding ModelSwitchNote, Converter={StaticResource StringToBool}}" />
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
+
+                    <ctl:SectionCard Title="Face recognition data" Subtitle="{Binding ModelStatus}" StripKey="FaceAppDanger">
+                        <VerticalStackLayout Spacing="10">
+                            <Button Text="Rebuild face index" Style="{StaticResource SecondaryButton}" Command="{Binding RebuildCommand}" />
+                            <Button Text="Delete face recognition data" Style="{StaticResource DangerButton}" Command="{Binding DeleteAllCommand}" AutomationId="SettingsDeleteButton" />
+                        </VerticalStackLayout>
+                    </ctl:SectionCard>
                 </VerticalStackLayout>
-            </ctl:SectionCard>
-
-            <ctl:SectionCard Title="Face recognition data" Subtitle="{Binding ModelStatus}" StripKey="FaceAppDanger">
-                <VerticalStackLayout Spacing="10">
-                    <Button Text="Rebuild face index" Style="{StaticResource SecondaryButton}" Command="{Binding RebuildCommand}" />
-                    <Button Text="Delete face recognition data" Style="{StaticResource DangerButton}" Command="{Binding DeleteAllCommand}" AutomationId="SettingsDeleteButton" />
-                </VerticalStackLayout>
-            </ctl:SectionCard>
+            </Grid>
 
             <Label Text="{Binding Version, StringFormat='FaceVault {0}'}" Style="{StaticResource MutedLabel}" HorizontalTextAlignment="Center" Margin="0,12" />
         </VerticalStackLayout>

@@ -10,7 +10,7 @@ public enum MergeStrength { Possible, Likely, VeryLikely }
 /// <summary>Two people who probably are the same person. <see cref="Score"/> is the best cosine similarity between their face prototypes.</summary>
 public sealed record MergeSuggestion(Guid AId, Guid BId, float Score)
 {
-    public MergeStrength Strength => Score >= 0.55f ? MergeStrength.VeryLikely : Score >= 0.48f ? MergeStrength.Likely : MergeStrength.Possible;
+    public MergeStrength Strength => Score >= MatchScale.StrongCosine ? MergeStrength.VeryLikely : Score >= MatchScale.CloseCosine ? MergeStrength.Likely : MergeStrength.Possible;
 }
 
 /// <summary>
@@ -22,7 +22,7 @@ public sealed record MergeSuggestion(Guid AId, Guid BId, float Score)
 ///  • the user previously said "different people".
 /// </summary>
 public sealed class MergeSuggestionService(
-    PersonRepository persons, FaceRepository faces, SettingsRepository settings, IFaceEmbedder embedder, RecognitionOptions options)
+    PersonRepository persons, FaceRepository faces, SettingsRepository settings, IFaceEmbedder embedder, RecognitionOptions options, FreeTierService? gate = null)
 {
     public const int MaxSuggestions = 40;
 
@@ -31,8 +31,18 @@ public sealed class MergeSuggestionService(
 
     private sealed record Candidate(Guid Id, bool Named, string? Name, List<float[]> Prototypes, HashSet<string> Photos);
 
+    private string? _stamp;
+    private HashSet<string> _dismissed = [];
+
+    /// <summary>True when nothing changed since the last completed search, so <see cref="Latest"/> is still right.</summary>
+    public async Task<bool> IsUpToDateAsync() => _stamp != null && _stamp == await persons.GetChangeStampAsync();
+
     public async Task<IReadOnlyList<MergeSuggestion>> FindAsync(IProgress<(int Done, int Total)>? progress = null, CancellationToken ct = default)
     {
+        if (gate is { IsPremium: false }) return Latest = [];       // merging across the whole library is a full-version feature
+        var stamp = await persons.GetChangeStampAsync();
+        if (_stamp != null && _stamp == stamp) return Latest;      // nothing changed → don't redo the whole search
+        _dismissed = await settings.GetKeysWithPrefixAsync("NotSame:");
         var people = await LoadAsync(ct);
         var found = new List<MergeSuggestion>();
         for (var i = 0; i < people.Count; i++)
@@ -47,12 +57,13 @@ public sealed class MergeSuggestionService(
                 if (a.Photos.Overlaps(b.Photos)) continue;                // together in a photo → different people
                 var score = Best(a.Prototypes, b.Prototypes);
                 if (score < options.PossibleMatchThreshold) continue;
-                if (await IsDismissedAsync(a.Id, b.Id)) continue;
+                if (_dismissed.Contains(Key(a.Id, b.Id))) continue;
                 found.Add(new MergeSuggestion(a.Id, b.Id, score));
             }
             progress?.Report((i + 1, people.Count));
         }
         Latest = found.OrderByDescending(s => s.Score).Take(MaxSuggestions).ToList();
+        _stamp = stamp;
         return Latest;
     }
 
@@ -60,6 +71,7 @@ public sealed class MergeSuggestionService(
     public async Task DismissAsync(Guid a, Guid b)
     {
         await settings.SetAsync(Key(a, b), "1");
+        _dismissed.Add(Key(a, b));
         Latest = Latest.Where(s => !Same(s, a, b)).ToList();
     }
 
@@ -80,12 +92,13 @@ public sealed class MergeSuggestionService(
     private async Task<List<Candidate>> LoadAsync(CancellationToken ct)
     {
         var all = (await persons.GetAllAsync()).Where(p => !p.IsIgnored).ToList();
+        var live = all.Select(p => p.Id).ToHashSet();
+        var grouped = (await persons.GetAllLinksAsync())
+            .Where(l => l.State != (int)FaceAssignmentState.UserRejected && live.Contains(l.PersonId))
+            .GroupBy(l => l.PersonId).ToDictionary(g => g.Key, g => g.ToList());
         var linkSets = new Dictionary<Guid, List<PersonFaceEntity>>();
-        foreach (var p in all)
-        {
-            ct.ThrowIfCancellationRequested();
-            linkSets[p.Id] = (await persons.GetLinksAsync(p.Id)).Where(l => l.State != (int)FaceAssignmentState.UserRejected).ToList();
-        }
+        foreach (var p in all) linkSets[p.Id] = grouped.TryGetValue(p.Id, out var ls) ? ls : [];
+        ct.ThrowIfCancellationRequested();
         var byId = (await faces.GetByIdsAsync(linkSets.Values.SelectMany(v => v.Select(l => l.FaceId)).Distinct())).ToDictionary(f => f.Id);
 
         var result = new List<Candidate>();

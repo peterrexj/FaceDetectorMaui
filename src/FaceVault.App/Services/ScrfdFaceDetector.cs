@@ -23,6 +23,7 @@ public sealed class ScrfdFaceDetector : IDisposable
 
     public ScrfdFaceDetector(Func<byte[]> modelLoader) => _modelLoader = modelLoader;
 
+#if !BENCHMARK
     public static byte[] LoadPackagedModel()
     {
         using var stream = FileSystem.OpenAppPackageFileAsync(ModelAsset).GetAwaiter().GetResult();
@@ -30,6 +31,7 @@ public sealed class ScrfdFaceDetector : IDisposable
         stream.CopyTo(ms);
         return ms.ToArray();
     }
+#endif
 
     private InferenceSession Session()
     {

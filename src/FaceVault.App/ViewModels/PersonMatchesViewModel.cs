@@ -1,3 +1,4 @@
+using FaceVault.App.Controls;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,7 +9,7 @@ using FaceVault.Core.Services;
 namespace FaceVault.App.ViewModels;
 
 /// <summary>One face tile in the person workspace (a match to accept, or a face already confirmed).</summary>
-public sealed partial class MatchFace : ObservableObject
+public sealed partial class MatchFace : BusyViewModel
 {
     public required Guid FaceId { get; init; }
     public required string PhotoId { get; init; }
@@ -29,7 +30,7 @@ public sealed partial class MatchFace : ObservableObject
 /// "Confirmed" shows what is already settled.
 /// </summary>
 public sealed partial class PersonMatchesViewModel(
-    PersonMatchService matches, PersonService people, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs) : ObservableObject
+    PersonMatchService matches, PersonService people, PersonRepository persons, FaceRepository faces, IPhotoThumbnailStore thumbs) : BusyViewModel
 {
     private static readonly int[] Levels = [80, 85, 90];
     private IReadOnlyList<PersonMatch> _found = [];
@@ -72,7 +73,9 @@ public sealed partial class PersonMatchesViewModel(
     private int MinPercent => Levels[Math.Clamp(LevelIndex, 0, Levels.Length - 1)];
     private int _confirmedCount;
 
-    public async Task LoadAsync(Guid personId)
+    public Task LoadAsync(Guid personId) => RunAsync("Finding matches…", () => LoadCoreAsync(personId));
+
+    private async Task LoadCoreAsync(Guid personId)
     {
         PersonId = personId;
         var p = await persons.GetAsync(personId);
@@ -88,6 +91,7 @@ public sealed partial class PersonMatchesViewModel(
         try
         {
             _found = await matches.FindAsync(PersonId, PersonMatchService.MinPercent);
+            if (PageToken.IsCancellationRequested) { WasInterrupted = true; return; }
             _confirmedCount = (await persons.GetLinksAsync(PersonId)).Count(l => l.IsConfirmed);
             _rejectedCount = (await matches.GetRejectedAsync(PersonId)).Count;
             await ShowTabAsync();
@@ -162,8 +166,12 @@ public sealed partial class PersonMatchesViewModel(
         foreach (var item in batch)
         {
             if (gen != _generation) return;
-            var tp = await Task.Run(() => thumbs.GetFaceThumbnailPath(item.FaceId));
-            if (tp == null) item.Failed = true; else item.Thumbnail = ImageSource.FromFile(tp);
+            try
+            {
+                var tp = await Task.Run(() => thumbs.GetFaceThumbnailPath(item.FaceId));
+                if (tp == null) item.Failed = true; else item.Thumbnail = ImageSource.FromFile(tp);
+            }
+            catch { item.Failed = true; }
             if (++n % 8 == 0) await Task.Yield();
         }
     }
@@ -201,7 +209,7 @@ public sealed partial class PersonMatchesViewModel(
     {
         var sel = Selected;
         if (sel.Count == 0 || IsBusy) return;
-        var ok = await Shell.Current.DisplayAlertAsync("Not this person",
+        var ok = await Shell.Current.AlertAsync("Not this person",
             $"Mark {sel.Count:N0} {(sel.Count == 1 ? "face" : "faces")} as NOT {Title}? They won't be suggested for them again.", "Mark", "Cancel");
         if (!ok) return;
         IsBusy = true;
@@ -260,7 +268,7 @@ public sealed partial class PersonMatchesViewModel(
             var named = (await persons.GetSummariesAsync()).Where(p => p.IsNamed && p.Id != PersonId).OrderBy(p => p.DisplayName).ToList();
             if (named.Count == 0)
             {
-                await Shell.Current.DisplayAlertAsync("No one to move to", "Name another person first, or move them to a new person instead.", "OK");
+                await Shell.Current.AlertAsync("No one to move to", "Name another person first, or move them to a new person instead.", "OK");
                 return;
             }
             var pick = await Shell.Current.DisplayActionSheet("Move to…", "Cancel", null, named.Select(p => p.DisplayName!).ToArray());
@@ -304,6 +312,7 @@ public sealed partial class PersonMatchesViewModel(
             await LoadPrimaryChoicesAsync();
             await RefreshAsync();
         }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         finally { IsBusy = false; }
     }
 
@@ -323,9 +332,13 @@ public sealed partial class PersonMatchesViewModel(
     [RelayCommand]
     private async Task PickPrimaryAsync(MatchFace face)
     {
-        await people.SetPrimaryFaceAsync(PersonId, face.FaceId);
-        HasPrimaryChoices = false;
-        ReceiptText = $"{ReceiptText.TrimEnd()} Main picture updated.";
+        try
+        {
+            await people.SetPrimaryFaceAsync(PersonId, face.FaceId);
+            HasPrimaryChoices = false;
+            ReceiptText = $"{ReceiptText.TrimEnd()} Main picture updated.";
+        }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
     }
 
     [RelayCommand] private void KeepPrimary() => HasPrimaryChoices = false;

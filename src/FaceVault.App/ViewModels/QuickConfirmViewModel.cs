@@ -84,6 +84,7 @@ public sealed partial class QuickConfirmViewModel(QuickConfirmService quick, Tag
             foreach (var g in Groups)
                 foreach (var f in g.Faces.Where(f => f.IsSelected).ToList()) await tagging.TagFaceAsync(f.FaceId, g.PersonId);
         }
+        catch (FaceVault.Core.Services.PremiumRequiredException pre) { await FaceVault.App.Services.Paywall.OpenAsync(pre.Feature); }
         finally { IsBusy = false; }
         await LoadAsync();   // what's left (unticked ones) stays for later
     }

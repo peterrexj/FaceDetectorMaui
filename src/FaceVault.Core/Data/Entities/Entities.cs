@@ -48,6 +48,11 @@ public sealed class PersonEntity
     public Guid? PrimaryFaceId { get; set; }
     /// <summary>"Stop tracking": hidden from People and every suggestion, but their faces stay linked so new photos of them don't resurface as unknown people.</summary>
     public bool IsIgnored { get; set; }
+    /// <summary>Starred by the user: shown on Home and listed first on People.</summary>
+    public bool IsFavorite { get; set; }
+    /// <summary>"Remove this person": a soft delete. While set, hidden everywhere except "Recently removed", where it can be restored.
+    /// Faces/links are left untouched so a restore brings everything back exactly. Purged for good after a while (see PersonService.PurgeDeletedAsync).</summary>
+    [Indexed] public DateTime? DeletedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -78,6 +83,22 @@ public sealed class ScanJobEntity
     public int FacesEmbedded { get; set; }
     public int Failures { get; set; }
     public int State { get; set; }
+}
+
+/// <summary>An audit entry for a merge, captured at the time it happened (names are a snapshot, not a live link,
+/// so the history still reads sensibly after people are renamed, merged again, or removed). View-only: undo the
+/// merge itself from its own Undo banner right after it happens, or fix individual faces later from the target
+/// person's Confirmed tab — this is a record, not a second undo mechanism.</summary>
+[Table("MergeHistory")]
+public sealed class MergeHistoryEntity
+{
+    [PrimaryKey] public Guid Id { get; set; }
+    public DateTime MergedAt { get; set; }
+    public Guid TargetId { get; set; }
+    public string TargetName { get; set; } = "";
+    /// <summary>The absorbed people's names, "; "-joined (there is no live id to keep once they're deleted).</summary>
+    public string SourceNames { get; set; } = "";
+    public int FaceCount { get; set; }
 }
 
 [Table("Settings")]

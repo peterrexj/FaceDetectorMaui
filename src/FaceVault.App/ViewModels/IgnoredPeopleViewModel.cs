@@ -8,7 +8,7 @@ using FaceVault.Core.Services;
 namespace FaceVault.App.ViewModels;
 
 /// <summary>People you stopped tracking. "Track again" puts them back in People and in every suggestion.</summary>
-public sealed partial class IgnoredPeopleViewModel(PersonRepository persons, PersonService personService, IPhotoThumbnailStore thumbs) : ObservableObject
+public sealed partial class IgnoredPeopleViewModel(PersonRepository persons, PersonService personService, IPhotoThumbnailStore thumbs) : BusyViewModel
 {
     public ObservableCollection<PersonItem> People { get; } = [];
     [ObservableProperty] private bool isEmpty = true;

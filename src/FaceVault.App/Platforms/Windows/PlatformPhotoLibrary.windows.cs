@@ -50,6 +50,23 @@ public sealed partial class PlatformPhotoLibrary
             return new PhotoFolder(f, name, count);
         }).ToList(), ct);
 
+    /// <summary>Photo ids in one folder, queried independently of <see cref="FolderFilter"/> so it never races a scan.</summary>
+    public partial Task<IReadOnlyList<string>> GetPhotoIdsInFolderAsync(string folderId, CancellationToken ct)
+        => Task.Run<IReadOnlyList<string>>(() =>
+        {
+            if (!Directory.Exists(folderId)) return [];
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.Hidden };
+            var list = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(folderId, "*", options))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!Extensions.Contains(Path.GetExtension(path))) continue;
+                var info = new FileInfo(path);
+                if (info.Length >= MinBytes) list.Add(IdPrefix + info.FullName);
+            }
+            return (IReadOnlyList<string>)list;
+        }, ct);
+
     public partial async IAsyncEnumerable<DevicePhoto> GetPhotosAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.Hidden };

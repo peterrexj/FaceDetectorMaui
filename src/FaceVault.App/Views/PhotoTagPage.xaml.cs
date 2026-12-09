@@ -16,7 +16,7 @@ public partial class PhotoTagPage : ContentPage
 
     public PhotoTagPage(PhotoTagViewModel vm)
     {
-        InitializeComponent();
+        InitializeComponent(); FaceVault.App.Controls.BusyOverlay.Attach(this);
         BindingContext = _vm = vm;
         NameEntry.Keyboard = Keyboard.Create(KeyboardFlags.CapitalizeWord);   // names: capitalise, but no autocorrect ("TJ" → "The")
         _vm.OverlayChanged += (faces, aspect, sel) =>
