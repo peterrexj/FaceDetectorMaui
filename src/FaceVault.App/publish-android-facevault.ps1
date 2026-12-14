@@ -9,6 +9,22 @@ $Project  = "FaceVault.App.csproj"
 $BundleId = "com.pj.facevault"
 $isWin = [bool]($IsWindows -or $env:OS -eq "Windows_NT")
 
+# Per-machine keystore path and alias (git-ignored): copy signing.local.ps1.example to signing.local.ps1 and edit it.
+$localSigning = Join-Path (Get-Location) "signing.local.ps1"
+if (Test-Path $localSigning) { . $localSigning; Write-Host "==> Signing settings from signing.local.ps1" }
+
+# Passwords are never stored: ask for them unless they are already in the environment.
+function Read-Secret($prompt) {
+    $s = Read-Host $prompt -AsSecureString
+    $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+}
+if ($env:FACEVAULT_KEYSTORE -and -not $env:FACEVAULT_KEYSTORE_PASS) { $env:FACEVAULT_KEYSTORE_PASS = Read-Secret "Keystore password" }
+if ($env:FACEVAULT_KEYSTORE -and -not $env:FACEVAULT_KEY_PASS) {
+    $kp = Read-Secret "Key password (press Enter if it is the same as the keystore password)"
+    if ($kp) { $env:FACEVAULT_KEY_PASS = $kp }
+}
+
 foreach ($v in "FACEVAULT_KEYSTORE","FACEVAULT_KEY_ALIAS","FACEVAULT_KEYSTORE_PASS") {
     if (-not (Get-Item "env:$v" -ErrorAction SilentlyContinue)) { Write-Error "Set `$env:$v before publishing (see header of this script)."; exit 1 }
 }

@@ -1,7 +1,8 @@
 # Signing and credentials
 
-Nothing secret lives in this repository, and nothing from the Loan app is reused (its keystore, certificate and Apple
-identity belong to that app). Create FaceVault's own, and back them up somewhere that is not this repo.
+Nothing secret lives in this repository. **Android reuses the Loan Calculator app's keystore** (`catholicsaints.keystore`,
+alias `keyalias.alias`); the file stays in the Loan repo and is never copied here. The Apple identity is separate:
+create FaceVault's own, and back everything up somewhere that is not this repo.
 
 ## Android
 
@@ -9,23 +10,31 @@ Use **Play App Signing** (enabled by default for new apps). You sign uploads wit
 signing key, so a lost upload key can be reset by support, while a lost app signing key without Play App Signing means the
 app can never be updated.
 
-Create the upload keystore once (it asks for passwords; use a password manager):
+**Using the Loan keystore (current setup).** The keystore file stays where it is. This repo only needs to know its path and alias:
 
-```bash
-keytool -genkeypair -v -keystore ~/keys/facevault-upload.keystore -alias facevault-upload \
-        -keyalg RSA -keysize 4096 -validity 10000
-```
+1. In `src/FaceVault.App`, copy `signing.local.ps1.example` to `signing.local.ps1` (git-ignored) and set the keystore path
+   for that machine. Mac: `/Users/josephpe/Dev/Git/peterrexj/new/LoanCalculatorMaui/Resources/catholicsaints.keystore`.
+   Windows: wherever the Loan repo lives, for example `D:\Pro\LoanCalculatorMaui\Resources\catholicsaints.keystore`.
+   The alias is `keyalias.alias`.
+2. Run `./publish-android-facevault.ps1` (PowerShell, works on Mac with `pwsh` too). It asks for the keystore password and
+   the key password (Enter if they are the same). Nothing is written to disk or to the command line. The signed bundle is
+   `bin/Release/net10.0-android36.0/publish/com.pj.facevault-Signed.aab`.
+3. To skip the prompts, set `FACEVAULT_KEYSTORE_PASS` (and `FACEVAULT_KEY_PASS`) in your shell instead.
 
-Back up the file and both passwords in two places. Then on the machine that publishes:
+`FaceVault.App.csproj` reads `FACEVAULT_KEYSTORE`, `FACEVAULT_KEY_ALIAS`, `FACEVAULT_KEYSTORE_PASS` and `FACEVAULT_KEY_PASS`
+(only for Release builds) and passes the passwords as `env:` references.
 
-```bash
-export FACEVAULT_KEYSTORE=~/keys/facevault-upload.keystore
-export FACEVAULT_KEY_ALIAS=facevault-upload
-export FACEVAULT_KEYSTORE_PASS='...'      # FACEVAULT_KEY_PASS defaults to the same value
-```
+**Things to know about sharing one key between two apps**
+- Google Play allows the same upload key for several apps. With Play App Signing, Google keeps each app's real signing key,
+  and this key is only the one that proves an upload comes from you.
+- The downside is shared fate: if the keystore or its password leaks, both apps are affected, and resetting an upload key
+  is done per app through Play support.
+- The Loan repo's project file has this keystore's passwords written in plain text. Treat that as exposed if the Loan repo
+  is ever shared or public, and change the passwords (and, if needed, reset the upload key in Play Console) before relying on it.
+- Back up the keystore and both passwords in two places outside git.
 
-`FaceVault.App.csproj` reads these (only for Release builds), and `src/FaceVault.App/publish-android-facevault.ps1` checks
-they are set. Passwords are passed as `env:` references, so they never appear on a command line or in a log.
+**Making a separate key for FaceVault later** (optional, cleaner): `keytool -genkeypair -v -keystore ~/keys/facevault-upload.keystore -alias facevault-upload -keyalg RSA -keysize 4096 -validity 10000`,
+then point `signing.local.ps1` at it.
 
 ## iOS
 

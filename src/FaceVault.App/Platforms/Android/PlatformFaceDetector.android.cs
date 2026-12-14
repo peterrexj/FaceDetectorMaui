@@ -2,7 +2,7 @@ using Android.Gms.Extensions;
 using Android.Graphics;
 using FaceVault.Core.Models;
 using Xamarin.Google.MLKit.Vision.Common;
-using Com.Google.Mlkit.Vision.Face;
+using Xamarin.Google.MLKit.Vision.Face;
 
 namespace FaceVault.App.Services;
 

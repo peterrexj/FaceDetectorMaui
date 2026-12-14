@@ -1,0 +1,12 @@
+# Copy this file to signing.local.ps1 (same folder) and fix the path for THIS machine.
+# signing.local.ps1 is git-ignored. It holds only the keystore path and alias, never a password:
+# publish-android-facevault.ps1 asks for the passwords each time (or reads FACEVAULT_KEYSTORE_PASS / FACEVAULT_KEY_PASS if you set them).
+#
+# This is the same keystore the Loan Calculator app uses, so both apps are signed with one key.
+
+# macOS:
+$env:FACEVAULT_KEYSTORE  = "/Users/josephpe/Dev/Git/peterrexj/new/LoanCalculatorMaui/Resources/catholicsaints.keystore"
+# Windows (use this instead on the Windows PC, with the real path):
+# $env:FACEVAULT_KEYSTORE = "D:\Pro\LoanCalculatorMaui\Resources\catholicsaints.keystore"
+
+$env:FACEVAULT_KEY_ALIAS = "keyalias.alias"

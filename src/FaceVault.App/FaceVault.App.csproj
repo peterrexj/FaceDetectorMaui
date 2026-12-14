@@ -81,7 +81,13 @@
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-		<PackageReference Include="Xamarin.Google.MLKit.FaceDetection" Version="16.1.7.5" />
+		<PackageReference Include="Xamarin.Google.MLKit.FaceDetection" Version="116.1.7.10" />
+		<!-- Pin the AndroidX "-ktx" companions to the versions of their base packages that the ML Kit / Play Billing packages pull in.
+		     Without this, e.g. Fragment 1.9.1 sits beside Fragment.Ktx 1.8.8.1 and the Java merge fails with "Type ... is defined multiple times". -->
+		<PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.1" />
+		<PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.7.0" />
+		<PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
+		<PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.11.0.1" />
 	</ItemGroup>
 
 	<!-- Windows desktop: unpackaged (plain .exe, no MSIX signing needed) and self-contained Windows App SDK, so it runs on a clean PC. -->

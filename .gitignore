@@ -385,3 +385,6 @@ Resources/Screenshots/Captures/**/Android-Capture*.png
 *.p8
 *.mobileprovision
 *.pem
+
+# per-machine signing settings (path + alias; no passwords)
+signing.local.ps1
