@@ -388,3 +388,4 @@ Resources/Screenshots/Captures/**/Android-Capture*.png
 
 # per-machine signing settings (path + alias; no passwords)
 signing.local.ps1
+Resources/people-images/*.*
