@@ -124,13 +124,20 @@ def build_card(scale=2):
 # A feature graphic is shown small and often cropped, so each variant keeps to three things at most:
 # the words, one visual idea, and breathing room. Phones are the app's real screens, framed.
 
-PHONE_CFG = b.DEVICES["iphone"]
 TABLET_CFG = b.DEVICES["tablet10"]
+
+
+def _has(cfg, stem="04-photo-tag"):
+    return os.path.exists(os.path.join(b.HERE, "Captures", cfg["folder"], f"{cfg['prefix']}-default-{stem}.png"))
+
+
+# Phone shots: the iPhone captures if present, otherwise the Android ones (Play-only releases).
+PHONE_CFG = b.DEVICES["iphone"] if _has(b.DEVICES["iphone"]) else b.DEVICES["android"]
 
 
 def _cap(device, stem):
     cfg = PHONE_CFG if device == "phone" else TABLET_CFG
-    return os.path.join(b.HERE, "Captures", cfg["folder"], f"iOS-default-{stem}.png")
+    return os.path.join(b.HERE, "Captures", cfg["folder"], f"{cfg['prefix']}-default-{stem}.png")
 
 
 def _bg(pal, s):

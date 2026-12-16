@@ -122,3 +122,47 @@ Person screens then show faces you have the right to use.
 The feature graphic (`make_feature_graphic.py card`) is drawn from scratch and contains no photos, so it is safe now.
 The variants with phones (`card-thumbs`, `card-phone`, `phone-fan`, `phone-stats`, `light-duo`, `sunset-tablet`) use captures,
 so only build them after the captures come from the demo library.
+
+## Android / Google Play quick path
+
+Everything above applies; this is the Play-only shortcut. You need nothing from an iPhone or iPad for a phone-only Play listing.
+
+**What Play needs**
+
+| Asset | Spec | Made by |
+|---|---|---|
+| Phone screenshots | 2 to 8, PNG/JPEG, 16:9 to 9:16, each side 320 to 3840 px | `make_store_images.py android` |
+| 10" tablet screenshots (optional) | 1600 x 2560 | `make_store_images.py tablet10` (from the iPad shots) |
+| Feature graphic | 1024 x 500 | `make_feature_graphic.py` |
+| App icon | 512 x 512, 32-bit PNG | `StoreListing/iap/app-icon-512.png` |
+| In-app product icon | 512 to 1080 px, 1:1, no text | `StoreListing/iap/iap-icon-1024.png` |
+| Promo video (optional) | YouTube URL | `make_promo_video.py` / `make_promo_mp4.py` |
+| Photo-permission demo video | short screen recording (see `STORE-PRIVACY-ANSWERS.md`) | record by hand, below |
+
+**Steps**
+
+1. Emulator: a Pixel-style AVD, API 34+ (for example `Medium_Phone_API_36.1`), 1080 x 2160 or similar. Dark theme.
+2. Put the demo library on it: `adb push ./demo-photos /sdcard/Pictures/Demo`, then
+   `adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Demo`
+   (or `scripts/transfer-photos.ps1` on Windows).
+3. Install a Debug build: `cd src/FaceVault.App && pwsh ./run-android.ps1`. Grant photo access, scan the demo folder until "Library up to date", then stage the app as in section 3.
+4. Capture shots 1 to 8 and 10 (section 4), in order, straight into place:
+   ```bash
+   adb exec-out screencap -p > Resources/Screenshots/Captures/android-phone/Android-default-01-photos.png
+   ```
+   Repeat with `-02-people`, `-03-scan`, `-04-photo-tag`, `-05-naming`, `-06-person`, `-07-deep-match`, `-08-quick-confirm`, `-10-settings`.
+5. Look at each file. No keyboard, error banner, spinner, notification icons or real faces.
+6. Build and upload:
+   ```bash
+   cd Resources/Screenshots
+   python3 compress_images.py
+   python3 make_store_images.py android -s 1,2
+   python3 make_feature_graphic.py card
+   ```
+   Upload from `Store/android-phone/<style>/` and `Store/feature-graphic/`.
+
+**Photo-permission demo video** (Play asks for it with the READ_MEDIA_IMAGES declaration): `adb shell screenrecord /sdcard/demo.mp4`
+(Ctrl+C to stop, max 3 min), then `adb pull /sdcard/demo.mp4`. Show: open the Scan tab, start a full-library scan, progress,
+then People filling with grouped faces. Say or caption that nothing leaves the device.
+
+**In-app purchase screenshot:** Play does not ask for one, but App Store Connect does: capture the paywall (route `premium`) the same way.
